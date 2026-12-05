@@ -26,7 +26,7 @@ Phone app ──► Control plane ──► MCP Gateway (policy) ──► MCP s
 
 | File | Purpose |
 |---|---|
-| [AGENTS.md](AGENTS.md) | Rules and conventions for AI coding agents working in this repo. **Start here.** |
+| [docs/AGENTS.md](docs/AGENTS.md) | Rules and conventions for AI coding agents working in this repo. **Start here.** |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Components, trust boundaries, session lifecycle, tech stack, repo layout |
 | [docs/FEATURES.md](docs/FEATURES.md) | Feature list with IDs, priority (MVP / stretch / demo-only) and acceptance criteria |
 | [docs/CONTRACTS.md](docs/CONTRACTS.md) | Schemas: policy, profiles, tool calls, events, approvals, errors |
@@ -46,21 +46,23 @@ Phone app ──► Control plane ──► MCP Gateway (policy) ──► MCP s
 | **Demo-only** | Gmail / Calendar connectors, own-PC connector |
 | **Out of scope** | Prompt-injection shield, multi-agent crew, billing, marketplace |
 
-## Quick start (target state)
+## Quick start
+
+On a machine with Docker and Python 3.11+:
 
 ```bash
-cp .env.example .env            # set operator keys and LLM API key
-docker compose up --build       # control plane + egress proxy
-cd frontend/mobile && npm install && npx expo start
+scripts/run-local.sh            # first run creates .env with a new APP_TOKEN
+$EDITOR .env                    # set LLM_API_KEY and LLM_MODEL
+scripts/run-local.sh            # builds the sandbox image, starts proxy and server
 ```
 
-The Compose command starts the control plane and egress proxy. The default
-Compose stack intentionally has no Docker socket or implicit Docker daemon
+Docker Compose (`docker compose up --build`) starts the control plane and egress
+proxy, but intentionally has no Docker socket or implicit Docker daemon
 connection, so session creation stays unavailable until an operator configures
-the documented remote TLS Docker connection (or runs the control plane directly
-on a dedicated Docker host). The mobile app is under `frontend/mobile`.
+the documented remote TLS Docker connection below.
 
-When running the control plane directly outside Docker, keep Uvicorn access logs disabled so query-string stream/view tokens (`?token=...`) are never recorded:
+When running Uvicorn yourself, keep access logs disabled so query-string
+stream/view tokens (`?token=...`) are never recorded:
 
 ```bash
 uvicorn control_plane.api.main:app --host 0.0.0.0 --port 8000 --no-access-log
@@ -118,8 +120,6 @@ The control plane connects to a Docker daemon to create and destroy session cont
 > **Security note on TLS scope and daemon authority:** Mutual TLS authenticates the client and daemon and encrypts traffic in transit, **but it does not restrict Docker API permissions or provide least privilege**. A mutual-TLS Docker client certificate can grant broad (effectively root-equivalent) daemon authority over the target Docker Engine. Because this repository does not bundle or enforce a Docker authorization proxy, operators **must** use a dedicated isolated Docker host for OverWatch session containers or deploy a suitable external authorization layer in front of the remote daemon.
 
 See `.env.example` for the full list of supported environment variables.
-
-Details and commands are finalized during Phase 1 of [docs/BUILD_PLAN.md](docs/BUILD_PLAN.md).
 
 ## Status
 

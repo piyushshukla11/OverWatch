@@ -11,6 +11,9 @@ RUN mkdir -p /app/data
 COPY pyproject.toml README.md alembic.ini ./
 COPY alembic/ ./alembic/
 COPY control-plane/ ./control-plane/
+COPY policy.yaml ./
+COPY profiles/ ./profiles/
+COPY prompts/ ./prompts/
 
 RUN pip install --no-cache-dir -e .
 
