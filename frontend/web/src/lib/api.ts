@@ -43,9 +43,9 @@ async function call(path: string, body?: unknown, method?: string): Promise<Resp
       method: method ?? (body === undefined ? "GET" : "POST"),
       headers: {
         Authorization: `Bearer ${getToken()}`,
-        ...(body === undefined ? {} : { "Content-Type": "application/json" }),
+        ...(body === undefined ? {} : { "Content-Type": body instanceof Blob ? "application/octet-stream" : "application/json" }),
       },
-      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+      ...(body === undefined ? {} : { body: body instanceof Blob ? body : JSON.stringify(body) }),
     });
   } catch {
     throw new ApiError(0, "Cannot reach the OverWatch server.");
@@ -83,6 +83,7 @@ export const api = {
   receipt: (id: string) => json<{ entries: AuditEntry[]; chain_head_hash: string }>(`${s(id)}/receipt`),
   verify: (id: string) => json<{ valid: boolean; broken_at?: number }>(`/audit/verify/${encodeURIComponent(id)}`),
   screenshot: (id: string) => call(`${s(id)}/screenshot`).then((r) => r.blob()),
+  upload: (id: string, file: File) => call(`${s(id)}/files?name=${encodeURIComponent(file.name)}`, file, "POST"),
   workspace: (id: string) => call(`${s(id)}/workspace.tar`).then((r) => r.blob()),
 };
 

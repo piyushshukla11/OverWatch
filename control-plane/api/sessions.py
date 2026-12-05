@@ -36,7 +36,9 @@ from control_plane.db.models import SessionModel
 from control_plane.events.event_bus import EventBus, EventBusError
 from control_plane.gateway.mcp_runtime import McpRuntimeError, SessionMcpRuntime
 from control_plane.sessions.container_manager import (
+    MAX_UPLOAD_BYTES,
     ContainerManagerError,
+    InvalidUploadNameError,
     SessionContainerManager,
     WorkspaceTooLargeError,
 )
@@ -1028,6 +1030,52 @@ def list_session_events(
     except EventBusError as exc:
         raise ApiError(500, ErrorCode.UPSTREAM_ERROR, str(exc)) from exc
     return {"events": [event.model_dump() for event in events]}
+
+
+@router.post("/sessions/{session_id}/files")
+async def upload_session_file(
+    session_id: str,
+    request: Request,
+    name: str = Query(),
+    owner_id: str = Depends(require_owner_id),
+    session_factory: sessionmaker[Session] = Depends(get_session_factory),
+    container_manager: SessionContainerManager = Depends(get_container_manager),
+    event_bus: EventBus = Depends(get_event_bus),
+    clock: Callable[[], datetime] = Depends(get_stream_clock),
+) -> dict[str, Any]:
+    """Put a file from the user into an owned active session's workspace."""
+    row = _load_owned_session_row(session_factory, session_id, owner_id)
+    if row.state != "ACTIVE":
+        raise ApiError(
+            409,
+            ErrorCode.SESSION_INACTIVE,
+            f"Cannot add a file to session in state {row.state}.",
+        )
+    data = bytearray()
+    async for chunk in request.stream():
+        data.extend(chunk)
+        if len(data) > MAX_UPLOAD_BYTES:
+            raise ApiError(
+                413,
+                ErrorCode.ARG_INVALID,
+                f"Files are limited to {MAX_UPLOAD_BYTES} bytes.",
+            )
+    try:
+        await anyio.to_thread.run_sync(
+            container_manager.put_workspace_file, session_id, name, bytes(data)
+        )
+    except InvalidUploadNameError as exc:
+        raise ApiError(400, ErrorCode.ARG_INVALID, str(exc)) from exc
+    except ContainerManagerError as exc:
+        raise ApiError(502, ErrorCode.UPSTREAM_ERROR, str(exc)) from exc
+    _publish_session_state(
+        event_bus,
+        session_id=session_id,
+        state="ACTIVE",
+        ts=format_utc_iso(clock()),
+        reason=f"file added: {name}",
+    )
+    return {"path": name, "bytes": len(data)}
 
 
 @router.get("/sessions/{session_id}/workspace.tar")
