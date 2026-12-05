@@ -11,7 +11,7 @@ from functools import lru_cache
 from typing import Any
 
 from control_plane.agent.llm import LlmAdapter
-from control_plane.agent.openai_adapter import OpenAIResponsesAdapter
+from control_plane.agent.provider import llm_adapter_from_env
 from control_plane.connectors.google_oauth import GoogleOAuthService
 from control_plane.connectors.google_tools import GoogleConnectorClient
 from control_plane.contracts import ErrorBody, ErrorCode
@@ -231,7 +231,7 @@ def get_container_manager() -> SessionContainerManager:
 
 def get_llm_factory() -> Callable[[], LlmAdapter]:
     """Injectable LLM adapter factory dependency."""
-    return OpenAIResponsesAdapter.from_env
+    return llm_adapter_from_env
 
 
 @lru_cache(maxsize=1)

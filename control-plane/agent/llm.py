@@ -46,6 +46,8 @@ class LlmMessage:
     tool_name: str | None = None
     images: tuple[str, ...] = ()
     """Image ``data:`` URLs produced by a tool; held in memory only."""
+    provider_content: tuple[Any, ...] = ()
+    """Assistant content as the provider returned it, for exact replay."""
 
 
 @dataclass(frozen=True)
@@ -64,6 +66,7 @@ class LlmTurnResponse:
     tool_calls: tuple[LlmToolCall, ...] = ()
     assistant_text: str | None = None
     usage: LlmUsage | None = None
+    provider_content: tuple[Any, ...] = ()
 
 
 class LlmAdapter(Protocol):

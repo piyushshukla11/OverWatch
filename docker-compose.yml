@@ -13,6 +13,9 @@ services:
       - PUSH_TOKEN_KEY=${PUSH_TOKEN_KEY:-}
       - LLM_API_KEY=${LLM_API_KEY}
       - LLM_MODEL=${LLM_MODEL}
+      - LLM_PROVIDER=${LLM_PROVIDER:-}
+      - LLM_EFFORT=${LLM_EFFORT:-}
+      - OPENAI_BASE_URL=${OPENAI_BASE_URL:-https://api.openai.com/v1}
       - LLM_PRICING_JSON=${LLM_PRICING_JSON:-}
       - PUBLIC_BASE_URL=${PUBLIC_BASE_URL:-http://localhost:8000}
       - GOOGLE_CLIENT_ID=${GOOGLE_CLIENT_ID:-}

@@ -147,3 +147,10 @@ A lightweight agent on the user's PC opens an outbound WSS tunnel to the control
 
 ## 12. Non-goals
 Prompt-injection detection, multi-agent crews, billing, marketplace, multi-user teams.
+
+## Model providers
+
+`LLM_PROVIDER` selects the adapter (`openai` or `anthropic`); without it,
+`claude-*` models use Anthropic. Both sit behind `LlmAdapter`, so every tool
+call goes through the same gateway, policy and approval path. The Anthropic
+conversation is append-only and replays assistant turns as received.

@@ -56,6 +56,10 @@ $EDITOR .env                    # set LLM_API_KEY and LLM_MODEL
 scripts/run-local.sh            # builds the sandbox image, starts proxy and server
 ```
 
+Any OpenAI Responses API model works, as do Claude models: set
+`LLM_MODEL=claude-opus-5-5` with an Anthropic key in `LLM_API_KEY`. See
+`.env.example` for the other model settings.
+
 Docker Compose (`docker compose up --build`) starts the control plane and egress
 proxy, but intentionally has no Docker socket or implicit Docker daemon
 connection, so session creation stays unavailable until an operator configures

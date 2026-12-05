@@ -48,7 +48,7 @@ from control_plane.agent.loop import (
     LoopStatus,
     PendingApprovalContinuation,
 )
-from control_plane.agent.openai_adapter import OpenAIResponsesAdapter
+from control_plane.agent.provider import llm_adapter_from_env
 from control_plane.audit.audit_writer import AuditWriter, format_utc_iso
 from control_plane.contracts import (
     ApprovalRequest,
@@ -235,7 +235,7 @@ def _default_runtime_factory(
 
 
 def _default_llm_factory() -> LlmAdapter:
-    return OpenAIResponsesAdapter.from_env()
+    return llm_adapter_from_env()
 
 
 class RuntimeRegistry:
