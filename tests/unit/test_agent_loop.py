@@ -18,6 +18,7 @@ from control_plane.agent import (
     load_role_system_prompt,
     run_session_loop,
 )
+from control_plane.agent.loop import MAX_CONSECUTIVE_FAILURES
 from control_plane.audit.audit_writer import AuditWriter
 from control_plane.audit.verify_audit import verify_session_audit
 from control_plane.contracts import ApprovalResponse, ErrorCode, Policy, Profile
@@ -32,6 +33,7 @@ from control_plane.events.event_bus import EventBus
 from control_plane.gateway.approval_manager import ApprovalManager
 from control_plane.gateway.argument_validation import ValidatedArguments
 from control_plane.gateway.coordinator import AuditedGatewayCoordinator
+from control_plane.gateway.mcp_runtime import McpToolExecutionError
 from control_plane.gateway.pipeline import GatewayPreflightPipeline
 from control_plane.gateway.policy_loader import load_policy
 from control_plane.sessions.profile_loader import load_profile
@@ -235,7 +237,7 @@ def test_blocked_tool_call_exposes_only_error_body_and_never_executes(
                     ),
                 )
             ),
-            LlmTurnResponse(assistant_text="Should not reach turn 2."),
+            LlmTurnResponse(assistant_text="Trying something else."),
         ]
     )
     mock_executor = MagicMock()
@@ -254,14 +256,15 @@ def test_blocked_tool_call_exposes_only_error_body_and_never_executes(
     )
 
     mock_executor.assert_not_called()
-    assert res.status == "blocked"
-    assert res.error is not None
-    assert res.error.code == ErrorCode.NOT_IN_PROFILE
-    assert UNIQUE_REQUEST_SECRET not in res.error.message
-    assert len(adapter.recorded_calls) == 1
+    assert res.status == "completed"
+    assert len(adapter.recorded_calls) == 2
+    refusal = adapter.recorded_calls[1].messages[-1]
+    assert refusal.role == "tool"
+    assert ErrorCode.NOT_IN_PROFILE.value in refusal.content
+    assert UNIQUE_REQUEST_SECRET not in refusal.content
 
     events = loop_env["event_bus"].replay(session_id=SESSION_ID)
-    assert [e.type for e in events] == ["tool_call", "budget", "blocked"]
+    assert [e.type for e in events][:3] == ["tool_call", "budget", "blocked"]
     assert events[2].data["code"] == ErrorCode.NOT_IN_PROFILE
 
 
@@ -756,3 +759,84 @@ def test_continue_with_messages_and_drain_queue_preserve_memory_only_text(
         assert secret not in log_blob
         for ev in loop_env["event_bus"].replay(session_id=SESSION_ID):
             assert secret not in str(ev.data)
+
+
+def _run(loop_env: dict, turns: list, executor: MagicMock, adapter_out: list):
+    adapter = ScriptedLlmAdapter(turns)
+    adapter_out.append(adapter)
+    return run_session_loop(
+        session_id=SESSION_ID,
+        request_text="do the thing",
+        llm=adapter,
+        coordinator=loop_env["coordinator"],
+        approval_manager=loop_env["approval_manager"],
+        event_bus=loop_env["event_bus"],
+        policy=loop_env["policy"],
+        profile=loop_env["profile"],
+        executor=executor,
+        workspace_root=loop_env["workspace"],
+    )
+
+
+def _list_turn(call_id: str, path: str) -> LlmTurnResponse:
+    return LlmTurnResponse(
+        tool_calls=(
+            LlmToolCall(call_id=call_id, tool="files.list", args={"path": path}),
+        )
+    )
+
+
+def test_failed_tool_call_is_reported_to_agent_and_run_continues(
+    loop_env: dict,
+) -> None:
+    executor = MagicMock(
+        side_effect=[McpToolExecutionError("no such directory"), {"entries": []}]
+    )
+    adapters: list = []
+    res = _run(
+        loop_env,
+        [
+            _list_turn("c1", "missing"),
+            _list_turn("c2", "."),
+            LlmTurnResponse(assistant_text="Recovered."),
+        ],
+        executor,
+        adapters,
+    )
+
+    assert res.status == "completed"
+    assert executor.call_count == 2
+    assert "no such directory" in adapters[0].recorded_calls[1].messages[-1].content
+
+
+def test_repeated_blocked_call_pauses_with_problem_report(loop_env: dict) -> None:
+    res = _run(
+        loop_env,
+        [_list_turn(f"c{i}", "/etc") for i in range(3)],
+        MagicMock(),
+        [],
+    )
+
+    assert res.status == "paused"
+    assert res.error is not None and res.error.code == ErrorCode.LOOP_DETECTED
+    assert res.problem_report is not None
+
+
+def test_many_different_blocked_calls_pause_the_session(loop_env: dict) -> None:
+    res = _run(
+        loop_env,
+        [_list_turn(f"c{i}", f"/etc/{i}") for i in range(MAX_CONSECUTIVE_FAILURES)],
+        MagicMock(),
+        [],
+    )
+
+    assert res.status == "paused"
+    assert res.calls_used == MAX_CONSECUTIVE_FAILURES
+
+
+def test_unimplemented_tools_are_not_offered(loop_env: dict) -> None:
+    names = {
+        t.name for t in build_allowed_tools(loop_env["profile"], loop_env["policy"])
+    }
+    assert "files.read" in names
+    assert "files.upload" not in names

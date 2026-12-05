@@ -39,13 +39,14 @@ from control_plane.agent.llm import (
     LlmToolCall,
     ToolDefinition,
 )
-from control_plane.audit.audit_writer import AuditWriterError
+from control_plane.audit.audit_writer import AuditWriterError, sanitize_audit_args
 from control_plane.contracts import (
     ApprovalRequest,
     ErrorBody,
     ErrorCode,
     Plan,
     Policy,
+    ProblemFix,
     ProblemReport,
     Profile,
     SessionState,
@@ -66,6 +67,10 @@ from control_plane.gateway.coordinator import (
     AuditedCallResult,
     AuditedGatewayCoordinator,
     GatewayCoordinatorError,
+)
+from control_plane.gateway.mcp_runtime import (
+    McpToolExecutionError,
+    McpUnsupportedServerError,
 )
 from control_plane.gateway.path_jail import (
     DEFAULT_WORKSPACE_ROOT,
@@ -88,6 +93,37 @@ LoopStatus = Literal[
     "budget_exceeded",
     "error",
 ]
+
+
+# Listed in policy.yaml but not implemented by any MCP server, so never offered.
+UNIMPLEMENTED_TOOLS: frozenset[str] = frozenset({"files.upload"})
+
+# Refused or failed calls in a row before the session pauses for the user.
+MAX_CONSECUTIVE_FAILURES = 8
+
+# Blocks that end the run: the agent cannot work around them.
+_TERMINAL_BLOCK_CODES = (
+    ErrorCode.SESSION_INACTIVE,
+    ErrorCode.BUDGET_EXCEEDED,
+    ErrorCode.FATAL,
+)
+
+# Tool errors reported back to the agent instead of failing the session.
+_RECOVERABLE_TOOL_CODES = (
+    ErrorCode.UPSTREAM_ERROR,
+    ErrorCode.TIMEOUT,
+    ErrorCode.ARG_INVALID,
+    ErrorCode.PATH_JAIL,
+)
+
+
+def _is_recoverable_tool_error(exc: Exception) -> bool:
+    """Return True when the sandbox is healthy and only this tool call failed."""
+    if isinstance(exc, (TimeoutError, McpUnsupportedServerError)):
+        return True
+    return (
+        isinstance(exc, McpToolExecutionError) and exc.code in _RECOVERABLE_TOOL_CODES
+    )
 
 
 class AgentLoopError(Exception):
@@ -170,6 +206,8 @@ def build_allowed_tools(profile: Profile, policy: Policy) -> list[ToolDefinition
     tools: list[ToolDefinition] = []
     for tool_name in sorted(policy.tools.keys()):
         if "." not in tool_name:
+            continue
+        if tool_name in UNIMPLEMENTED_TOOLS:
             continue
         server_name, action = tool_name.split(".", 1)
         if not server_name or not action or server_name not in profile.mcp_servers:
@@ -315,6 +353,7 @@ class AgentLoop:
         self._dry_run = dry_run
         self._dry_run_manager = dry_run_manager
         self._loop_breaker = LoopBreaker()
+        self._consecutive_failures = 0
         resolved_pricing = (
             dict(pricing) if pricing is not None else load_pricing_from_env()
         )
@@ -744,7 +783,7 @@ class AgentLoop:
                 )
             except EventBusError:
                 pass
-            return AgentLoopResult(
+            stopped = AgentLoopResult(
                 session_id=session_id,
                 status="error",
                 error=exec_error,
@@ -752,6 +791,34 @@ class AgentLoop:
                 calls_max=calls_max,
                 turns=turns,
                 audit_seqs=tuple(audit_seqs),
+            )
+            if not _is_recoverable_tool_error(exc):
+                return stopped
+            report = self._record_failure(
+                session_id=session_id,
+                call=candidate_call,
+                args_redacted=preflight.args_redacted,
+                err=exec_error,
+            )
+            if report is not None:
+                return self._paused_result(
+                    report, session_id, calls_used, calls_max, turns, audit_seqs
+                )
+            messages.append(self._failure_message(candidate_call, "error", exec_error))
+            return self._run_from_state(
+                session_id=session_id,
+                system_prompt=continuation.system_prompt,
+                tools=continuation.tools,
+                messages=messages,
+                executor=executor,
+                session_state=session_state,
+                calls_used=calls_used,
+                calls_max=calls_max,
+                turns=turns,
+                audit_seqs=audit_seqs,
+                pending_tool_calls=continuation.remaining_tool_calls,
+                on_approval_created=on_approval_created,
+                drain_messages=drain_messages,
             )
 
         duration_ms = round((time.monotonic_ns() - start_ns) / 1_000_000, 3)
@@ -806,6 +873,79 @@ class AgentLoop:
             pending_tool_calls=continuation.remaining_tool_calls,
             on_approval_created=on_approval_created,
             drain_messages=drain_messages,
+        )
+
+    def _record_failure(
+        self,
+        *,
+        session_id: str,
+        call: ToolCall,
+        args_redacted: dict[str, Any],
+        err: ErrorBody,
+    ) -> ProblemReport | None:
+        """Count a refused or failed call; return a report if the run should pause."""
+        self._consecutive_failures += 1
+        report = self._loop_breaker.record_failure(
+            tool=call.tool,
+            args_redacted=args_redacted,
+            error_code=err.code,
+            reason=err.message,
+        )
+        if report is None and self._consecutive_failures >= MAX_CONSECUTIVE_FAILURES:
+            report = ProblemReport(
+                what_failed=(
+                    f"{self._consecutive_failures} tool calls in a row were "
+                    "refused or failed."
+                ),
+                why=f"{err.code}: {sanitize_diagnostic_text(err.message)}",
+                tried=[],
+                fixes=[ProblemFix(label="End session", action="end_session")],
+            )
+        if report is not None:
+            self._consecutive_failures = 0
+            try:
+                _emit_event(
+                    self._event_bus,
+                    session_id=session_id,
+                    event_type="problem_report",
+                    data=report.model_dump(),
+                )
+            except EventBusError:
+                pass
+        return report
+
+    def _failure_message(
+        self, call: ToolCall, decision: str, err: ErrorBody
+    ) -> LlmMessage:
+        """Build the tool message that tells the agent why a call did not succeed."""
+        return LlmMessage(
+            role="tool",
+            content=_bound_tool_result_text(
+                {"ok": False, "decision": decision, "error": err.model_dump()},
+                self._policy.defaults.output_cap_bytes,
+            ),
+            tool_call_id=call.call_id,
+            tool_name=call.tool,
+        )
+
+    @staticmethod
+    def _paused_result(
+        report: ProblemReport,
+        session_id: str,
+        calls_used: int,
+        calls_max: int,
+        turns: int,
+        audit_seqs: list[int],
+    ) -> AgentLoopResult:
+        return AgentLoopResult(
+            session_id=session_id,
+            status="paused",
+            error=ErrorBody(code=ErrorCode.LOOP_DETECTED, message=report.what_failed),
+            problem_report=report,
+            calls_used=calls_used,
+            calls_max=calls_max,
+            turns=turns,
+            audit_seqs=tuple(audit_seqs),
         )
 
     def _record_post_approval_block(
@@ -1256,15 +1396,33 @@ class AgentLoop:
                 )
             except EventBusError:
                 pass
-            return AgentLoopResult(
+            if not _is_recoverable_tool_error(exc):
+                return AgentLoopResult(
+                    session_id=session_id,
+                    status="error",
+                    error=exec_error,
+                    calls_used=new_calls_used,
+                    calls_max=calls_max,
+                    turns=turns,
+                    audit_seqs=tuple(audit_seqs),
+                )
+            report = self._record_failure(
                 session_id=session_id,
-                status="error",
-                error=exec_error,
-                calls_used=new_calls_used,
-                calls_max=calls_max,
-                turns=turns,
-                audit_seqs=tuple(audit_seqs),
+                call=call,
+                args_redacted=dict(sanitize_audit_args(call.args)),
+                err=exec_error,
             )
+            if report is not None:
+                return self._paused_result(
+                    report,
+                    session_id,
+                    new_calls_used,
+                    calls_max,
+                    turns,
+                    audit_seqs,
+                )
+            messages.append(self._failure_message(call, "error", exec_error))
+            return None
 
         duration_ms = round((time.monotonic_ns() - start_ns) / 1_000_000, 3)
         audit_seqs.append(audited.audit_entry.seq)
@@ -1309,15 +1467,33 @@ class AgentLoop:
                         "reason": err.message,
                     },
                 )
-                return AgentLoopResult(
+                if err.code in _TERMINAL_BLOCK_CODES:
+                    return AgentLoopResult(
+                        session_id=session_id,
+                        status="blocked",
+                        error=err,
+                        calls_used=new_calls_used,
+                        calls_max=calls_max,
+                        turns=turns,
+                        audit_seqs=tuple(audit_seqs),
+                    )
+                report = self._record_failure(
                     session_id=session_id,
-                    status="blocked",
-                    error=err,
-                    calls_used=new_calls_used,
-                    calls_max=calls_max,
-                    turns=turns,
-                    audit_seqs=tuple(audit_seqs),
+                    call=call,
+                    args_redacted=audited.preflight.args_redacted,
+                    err=err,
                 )
+                if report is not None:
+                    return self._paused_result(
+                        report,
+                        session_id,
+                        new_calls_used,
+                        calls_max,
+                        turns,
+                        audit_seqs,
+                    )
+                messages.append(self._failure_message(call, "block", err))
+                return None
 
             if decision == "dry_run":
                 if self._dry_run_manager is not None:
@@ -1465,6 +1641,7 @@ class AgentLoop:
                         audit_seqs=tuple(audit_seqs),
                     )
             else:
+                self._consecutive_failures = 0
                 self._loop_breaker.record_success(
                     call.tool, audited.preflight.args_redacted
                 )
