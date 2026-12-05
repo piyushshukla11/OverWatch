@@ -57,8 +57,11 @@ registration or reload fails.
 
 from __future__ import annotations
 
+import io
 import ipaddress
 import re
+import tarfile
+import time
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -101,6 +104,8 @@ FORBIDDEN_ID_CHARS = {"\n", "\r", "\t", "\x00", " ", ";", ":", "/", "\\", "@", "
 
 # Egress proxy integration constants (Phase 1, F-09, docs/SECURITY.md Section 2)
 MAX_WORKSPACE_EXPORT_BYTES = 200 * 1024 * 1024
+MAX_UPLOAD_BYTES = 25 * 1024 * 1024
+SANDBOX_UID = 1000  # the "pocket" user in images/base
 DEFAULT_PROXY_CONTAINER_NAME = "overwatch-egress-proxy"
 DEFAULT_PROXY_NETWORK_ALIAS = "egress-proxy"
 DEFAULT_PROXY_PORT = 3128
@@ -150,6 +155,10 @@ class DockerImageNotFoundError(DockerResourceError):
 # ---------------------------------------------------------------------------
 class WorkspaceTooLargeError(DockerResourceError):
     """Raised when a workspace is too large to export in one response."""
+
+
+class InvalidUploadNameError(ContainerManagerError):
+    """Raised when an uploaded file name is not a plain file name."""
 
 
 @dataclass(frozen=True)
@@ -509,6 +518,19 @@ def validate_session_id(session_id: str) -> str:
         )
 
     return f"{SESSION_ID_PREFIX}{upper_ulid}"
+
+
+def validate_upload_name(name: str) -> str:
+    """Accept a plain file name: no directories, control characters or dot names."""
+    if (
+        name in ("", ".", "..")
+        or "/" in name
+        or "\\" in name
+        or len(name.encode("utf-8", errors="replace")) > 200
+        or not name.isprintable()
+    ):
+        raise InvalidUploadNameError(f"Invalid file name {name!r}.")
+    return name
 
 
 def session_container_name(session_id: str) -> str:
@@ -1309,6 +1331,30 @@ class SessionContainerManager:
                 f"Failed to export workspace of '{c_name}': {exc}"
             ) from exc
         return bytes(archive)
+
+    def put_workspace_file(self, session_id: str, name: str, data: bytes) -> None:
+        """Write ``data`` to ``/workspace/<name>``, owned by the sandbox user.
+
+        An existing file or symlink of that name is replaced, never followed.
+        """
+        c_name = session_container_name(validate_session_id(session_id))
+        buffer = io.BytesIO()
+        with tarfile.open(fileobj=buffer, mode="w") as archive:
+            info = tarfile.TarInfo(validate_upload_name(name))
+            info.size = len(data)
+            info.mode = 0o644
+            info.uid = info.gid = SANDBOX_UID
+            info.mtime = int(time.time())
+            archive.addfile(info, io.BytesIO(data))
+        try:
+            container = self.client.containers.get(c_name)
+            stored = container.put_archive("/workspace", buffer.getvalue())
+        except docker.errors.APIError as exc:
+            raise DockerResourceError(
+                f"Failed to add a file to '{c_name}': {exc}"
+            ) from exc
+        if not stored:
+            raise DockerResourceError(f"Docker did not store the file in '{c_name}'.")
 
     def pause_session(self, session_id: str) -> None:
         """Pause the running Docker container for ``session_id`` (idempotent)."""

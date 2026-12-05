@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useParams } from "react-router-dom";
-import { ArrowLeft, Download, ExternalLink, Image, Pause, Play, Power, Send, ShieldAlert, WifiOff } from "lucide-react";
+import { ArrowLeft, Download, ExternalLink, Image, Pause, Play, Power, Send, ShieldAlert, Upload, WifiOff } from "lucide-react";
 import { api, sameHost, saveBlob, type Approval, type Plan } from "../lib/api";
 import { FINISHED_STATES, useSessionFeed, type Item } from "../lib/feed";
 import { describe, profileText, titleFor } from "../lib/describe";
@@ -23,6 +23,7 @@ function Session({ id }: { id: string }) {
   const [screen, setScreen] = useState(false);
   const profiles = usePoll(api.profiles, 300000);
   const end = useRef<HTMLDivElement>(null);
+  const picker = useRef<HTMLInputElement>(null);
 
   const state = feed.state;
   const live = state !== null && !FINISHED_STATES.includes(state) && state !== "ENDING";
@@ -98,6 +99,16 @@ function Session({ id }: { id: string }) {
         <div className="flex flex-wrap gap-2">
           <Btn variant="secondary" aria-pressed={screen} onClick={() => setScreen(!screen)}><Image className="size-4" /> {screen ? "Hide screen" : "Show screen"}</Btn>
           {d.view_url && <a href={sameHost(d.view_url)} target="_blank" rel="noreferrer"><Btn variant="secondary"><ExternalLink className="size-4" /> Live desktop</Btn></a>}
+          {state === "ACTIVE" && (
+            <>
+              <Btn variant="secondary" disabled={busy} onClick={() => picker.current?.click()}><Upload className="size-4" /> Add file</Btn>
+              <input ref={picker} type="file" className="hidden" aria-label="File to add" onChange={(e) => {
+                const file = e.target.files?.[0];
+                e.target.value = "";
+                if (file) void act(async () => { await api.upload(id, file); setDraft((d) => d || `I added the file "${file.name}" to the workspace. `); }, "File added");
+              }} />
+            </>
+          )}
           <Btn variant="secondary" disabled={busy} onClick={() => act(async () => saveBlob(await api.workspace(id), `${id}.tar`))}><Download className="size-4" /> Download files</Btn>
         </div>
       )}
