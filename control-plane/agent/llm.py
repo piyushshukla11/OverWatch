@@ -44,6 +44,8 @@ class LlmMessage:
     tool_calls: tuple[LlmToolCall, ...] = ()
     tool_call_id: str | None = None
     tool_name: str | None = None
+    images: tuple[str, ...] = ()
+    """Image ``data:`` URLs produced by a tool; held in memory only."""
 
 
 @dataclass(frozen=True)

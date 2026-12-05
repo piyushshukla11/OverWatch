@@ -31,6 +31,7 @@ from control_plane.agent.llm import (
 )
 from openai import OpenAI
 
+MAX_IMAGES_IN_CONTEXT = 2
 DEFAULT_REQUEST_TIMEOUT_S: float = 60.0
 
 _OPENAI_TOOL_NAME_RE = re.compile(r"^[a-zA-Z0-9_-]{1,64}$")
@@ -150,7 +151,10 @@ def build_responses_input(
 ) -> list[dict[str, Any]]:
     """Map provider-neutral ``LlmMessage`` history to Responses API input items."""
     items: list[dict[str, Any]] = []
-    for msg in messages:
+    # Only the newest screenshots are resent; older ones no longer show the screen.
+    with_images = [i for i, m in enumerate(messages) if m.images]
+    visible = set(with_images[-MAX_IMAGES_IN_CONTEXT:])
+    for index, msg in enumerate(messages):
         if msg.role == "system":
             items.append({"role": "system", "content": msg.content})
         elif msg.role == "user":
@@ -175,11 +179,18 @@ def build_responses_input(
         elif msg.role == "tool":
             if not msg.tool_call_id:
                 raise LlmAdapterError("Tool result message is missing tool_call_id.")
+            output: str | list[dict[str, Any]] = msg.content
+            if index in visible:
+                output = [{"type": "input_text", "text": msg.content}]
+                output += [
+                    {"type": "input_image", "image_url": url, "detail": "auto"}
+                    for url in msg.images
+                ]
             items.append(
                 {
                     "type": "function_call_output",
                     "call_id": msg.tool_call_id,
-                    "output": msg.content,
+                    "output": output,
                 }
             )
         else:

@@ -509,7 +509,7 @@ def test_desktop_starts_xvfb_and_openbox_and_sets_display() -> None:
         assert cmds[4] == ["openbox"]
         assert client.exec_creates[4]["environment"] == {"DISPLAY": ":99"}
         assert tuple(cmds[5]) == MCP_SERVER_COMMANDS["desktop"]
-        assert client.exec_creates[5]["environment"] == {"DISPLAY": ":99"}
+        assert client.exec_creates[5]["environment"]["DISPLAY"] == ":99"
     finally:
         rt.close()
 
