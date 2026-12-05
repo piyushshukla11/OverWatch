@@ -186,7 +186,7 @@ def test_profile_schema():
         "name": "coding",
         "role": "coder",
         "system_prompt_file": "prompts/coder.md",
-        "image": "pocket/py-node:1.0",
+        "image": "pocket/py-node:1.1",
         "resources": {
             "cpus": 2.0,
             "memory": "2g",

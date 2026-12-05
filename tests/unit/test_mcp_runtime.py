@@ -358,7 +358,7 @@ def test_rejects_profile_disallowed_and_unsupported_servers() -> None:
             "name": "calendar_only",
             "role": "routine",
             "system_prompt_file": "prompts/coder.md",
-            "image": "pocket/py-node:1.0",
+            "image": "pocket/py-node:1.1",
             "mcp_servers": {"calendar": {}},
         }
     )

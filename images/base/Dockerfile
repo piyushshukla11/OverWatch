@@ -3,7 +3,7 @@
 FROM debian:bookworm-20240904-slim
 
 LABEL org.opencontainers.image.title="OverWatch Pocket Sandbox Base" \
-      org.opencontainers.image.version="1.0" \
+      org.opencontainers.image.version="1.1" \
       org.opencontainers.image.authors="OverWatch Team"
 
 # Prevent interactive prompts during apt operations
@@ -14,11 +14,13 @@ ENV DEBIAN_FRONTEND=noninteractive
 # - openbox (lightweight window manager)
 # - xdotool (X11 automation / mouse / keyboard injection)
 # - scrot (lightweight X11 PNG screenshot capture)
+# - git
 # - Python 3 & pip & venv
 # - Node.js & npm
 # - KasmVNC server v1.3.3 (official release deb)
 RUN apt-get update && apt-get install -y --no-install-recommends \
     ca-certificates \
+    git \
     curl \
     procps \
     xvfb \

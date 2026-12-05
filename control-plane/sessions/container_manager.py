@@ -100,6 +100,7 @@ ULID_REGEX = re.compile(r"^[0-7][0-9A-HJKMNP-TV-Z]{25}$")
 FORBIDDEN_ID_CHARS = {"\n", "\r", "\t", "\x00", " ", ";", ":", "/", "\\", "@", "!"}
 
 # Egress proxy integration constants (Phase 1, F-09, docs/SECURITY.md Section 2)
+MAX_WORKSPACE_EXPORT_BYTES = 200 * 1024 * 1024
 DEFAULT_PROXY_CONTAINER_NAME = "overwatch-egress-proxy"
 DEFAULT_PROXY_NETWORK_ALIAS = "egress-proxy"
 DEFAULT_PROXY_PORT = 3128
@@ -147,6 +148,10 @@ class DockerImageNotFoundError(DockerResourceError):
 # ---------------------------------------------------------------------------
 # Data Models
 # ---------------------------------------------------------------------------
+class WorkspaceTooLargeError(DockerResourceError):
+    """Raised when a workspace is too large to export in one response."""
+
+
 @dataclass(frozen=True)
 class SessionContainerInfo:
     """Descriptor for an instantiated session container and its Docker resources."""
@@ -538,7 +543,7 @@ def validate_profile_image(image: str) -> str:
     if ":" not in cleaned:
         raise InvalidProfileError(
             f"Profile image '{cleaned}' must specify an explicit pinned tag "
-            "(e.g. 'pocket/py-node:1.0')."
+            "(e.g. 'pocket/py-node:1.1')."
         )
 
     tag = cleaned.rsplit(":", 1)[1]
@@ -1276,6 +1281,34 @@ class SessionContainerManager:
             raise DockerResourceError(
                 f"Teardown errors for session '{valid_id}': " + "; ".join(errors)
             )
+
+    def export_workspace(
+        self, session_id: str, *, max_bytes: int = MAX_WORKSPACE_EXPORT_BYTES
+    ) -> bytes:
+        """Return the session's ``/workspace`` as a tar archive.
+
+        Docker's archive endpoint records symlinks as links and does not follow
+        them, so the archive cannot contain files from outside the workspace.
+        """
+        c_name = session_container_name(validate_session_id(session_id))
+        try:
+            stream, _stat = self.client.containers.get(c_name).get_archive("/workspace")
+            archive = bytearray()
+            for chunk in stream:
+                archive.extend(chunk)
+                if len(archive) > max_bytes:
+                    raise WorkspaceTooLargeError(
+                        f"Workspace archive exceeds {max_bytes} bytes."
+                    )
+        except docker.errors.NotFound as exc:
+            raise DockerResourceError(
+                f"Session container '{c_name}' not found: {exc}"
+            ) from exc
+        except docker.errors.APIError as exc:
+            raise DockerResourceError(
+                f"Failed to export workspace of '{c_name}': {exc}"
+            ) from exc
+        return bytes(archive)
 
     def pause_session(self, session_id: str) -> None:
         """Pause the running Docker container for ``session_id`` (idempotent)."""

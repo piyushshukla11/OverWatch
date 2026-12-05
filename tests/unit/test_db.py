@@ -364,7 +364,7 @@ def test_general_and_coding_profiles_and_prompts():
     general = load_profile("general")
     assert general.name == "general"
     assert general.role == "assistant"
-    assert general.image == "pocket/py-node:1.0"
+    assert general.image == "pocket/py-node:1.1"
     assert general.system_prompt_file == "prompts/assistant.md"
     assert "duckduckgo.com" in general.egress_allowlist
     assert "google.com" in general.egress_allowlist
@@ -372,7 +372,7 @@ def test_general_and_coding_profiles_and_prompts():
     coding = load_profile("coding")
     assert coding.name == "coding"
     assert coding.role == "coder"
-    assert coding.image == "pocket/py-node:1.0"
+    assert coding.image == "pocket/py-node:1.1"
     assert coding.system_prompt_file == "prompts/coder.md"
 
     repo_root = Path(__file__).resolve().parents[2]
