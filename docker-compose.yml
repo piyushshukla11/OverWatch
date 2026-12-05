@@ -12,10 +12,16 @@ services:
       - VAULT_KEY=${VAULT_KEY}
       - PUSH_TOKEN_KEY=${PUSH_TOKEN_KEY:-}
       - LLM_API_KEY=${LLM_API_KEY}
+      - LLM_MODEL=${LLM_MODEL}
+      - LLM_PRICING_JSON=${LLM_PRICING_JSON:-}
+      - PUBLIC_BASE_URL=${PUBLIC_BASE_URL:-http://localhost:8000}
+      - GOOGLE_CLIENT_ID=${GOOGLE_CLIENT_ID:-}
+      - GOOGLE_CLIENT_SECRET=${GOOGLE_CLIENT_SECRET:-}
+      - GOOGLE_REDIRECT_URI=${GOOGLE_REDIRECT_URI:-}
       - DATABASE_URL=sqlite:////app/data/overwatch.db
       - OVERWATCH_SQUID_ACL_PATH=/app/squid-config/sessions.conf
-      - HTTP_PROXY=http://egress-proxy:3128
-      - HTTPS_PROXY=http://egress-proxy:3128
+      # No HTTP(S)_PROXY here: the egress proxy only allows session sandboxes,
+      # so it would refuse the control plane's own calls to the LLM provider.
       # Docker Engine connection for session container management:
       # - The host Docker socket (/var/run/docker.sock) is NEVER mounted.
       # - No implicit DOCKER_HOST or TLS certificate mount is configured here.
