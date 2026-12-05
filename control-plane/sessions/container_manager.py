@@ -1237,10 +1237,12 @@ class SessionContainerManager:
             except docker.errors.NotFound:
                 pass
             except docker.errors.APIError as exc:
-                errors.append(
-                    f"Failed to disconnect proxy '{self._proxy_container_name}' "
-                    f"from network '{n_name}': {exc}"
-                )
+                # A proxy recreated since the session started was never attached.
+                if "is not connected" not in str(exc):
+                    errors.append(
+                        f"Failed to disconnect proxy '{self._proxy_container_name}' "
+                        f"from network '{n_name}': {exc}"
+                    )
 
         # 4. Remove session network (disconnecting any remaining containers)
         if network is not None:
