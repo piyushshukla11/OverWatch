@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from control_plane.agent.loop import UNIMPLEMENTED_TOOLS
 from control_plane.api.deps import (
     ApiError,
     get_policy_loader,
@@ -25,6 +26,8 @@ def _allowed_tools_for_profile(profile: Profile, policy: Policy) -> list[str]:
         if "." not in tool_name:
             continue
         server_name, action = tool_name.split(".", 1)
+        if tool_name in UNIMPLEMENTED_TOOLS:
+            continue
         if server_name and action and server_name in profile.mcp_servers:
             allowed.append(tool_name)
     return allowed
@@ -53,6 +56,7 @@ def list_available_profiles(
             {
                 "name": prof.name,
                 "role": prof.role,
+                "ttl_minutes": prof.resources.ttl_minutes,
                 "tools": _allowed_tools_for_profile(prof, policy),
             }
             for prof in profiles

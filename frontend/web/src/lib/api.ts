@@ -14,7 +14,7 @@ export type SessionState =
 
 export interface SessionSummary { session_id: string; state: SessionState; profile: string; created_at: string }
 export interface SessionDetail extends SessionSummary { stream_url?: string; view_url?: string }
-export interface ProfileInfo { name: string; role: string; tools: string[] }
+export interface ProfileInfo { name: string; role: string; tools: string[]; ttl_minutes: number }
 export interface Plan {
   plan_id: string; session_id: string; summary: string; profile: string; plan_hash: string;
   steps: { tool: string; tier: string; note?: string | null }[];

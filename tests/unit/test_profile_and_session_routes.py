@@ -133,7 +133,7 @@ def test_get_profiles_filters_tools_by_server_and_policy_intersection(
     assert "general" in by_name
 
     coding = by_name["coding"]
-    assert set(coding.keys()) == {"name", "role", "tools"}
+    assert set(coding.keys()) == {"name", "role", "tools", "ttl_minutes"}
     assert coding["role"] == "coder"
     assert "terminal.run" in coding["tools"]
     assert "files.write" in coding["tools"]
@@ -174,7 +174,14 @@ def test_get_profiles_filters_tools_by_server_and_policy_intersection(
     r_custom = client.get("/api/v1/profiles", headers=headers)
     assert r_custom.status_code == 200
     assert r_custom.json() == {
-        "profiles": [{"name": "custom", "role": "routine", "tools": ["files.read"]}]
+        "profiles": [
+            {
+                "name": "custom",
+                "role": "routine",
+                "ttl_minutes": 60,
+                "tools": ["files.read"],
+            }
+        ]
     }
 
 

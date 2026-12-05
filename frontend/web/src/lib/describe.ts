@@ -39,3 +39,12 @@ const TITLES = "overwatch.titles";
 const titles = (): Record<string, string> => { try { return JSON.parse(localStorage.getItem(TITLES) ?? "{}"); } catch { return {}; } };
 export const rememberTitle = (id: string, title: string) => localStorage.setItem(TITLES, JSON.stringify({ ...titles(), [id]: title.slice(0, 120) }));
 export const titleFor = (id: string, profile: string) => titles()[id] ?? `${profileText(profile).title} task`;
+
+/** Policy reasons are written for the audit log; say the common ones plainly. */
+export function whyAsked(reason: string): string {
+  if (reason.startsWith("profile override")) return "This profile requires your approval for this tool.";
+  if (reason.startsWith("network tool")) return "The command can reach the network.";
+  if (reason.startsWith("tier=sensitive")) return "This action is marked sensitive by the policy.";
+  if (reason.startsWith("escalated")) return "A safety rule flagged this call.";
+  return reason;
+}
