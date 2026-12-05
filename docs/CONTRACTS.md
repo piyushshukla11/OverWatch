@@ -138,7 +138,7 @@ Rules: a tool missing from `tools` is blocked. Escalations never relax a decisio
 name: coding                       # unique, matches filename
 role: coder                        # assistant | coder | routine
 system_prompt_file: prompts/coder.md
-image: pocket/py-node:1.0          # pinned tag
+image: pocket/py-node:1.1          # pinned tag
 resources: { cpus: 2.0, memory: 2g, pids: 512, ttl_minutes: 60 }
 budget: { max_tool_calls: 200, max_usd: 1.00 }
 mcp_servers:

@@ -120,7 +120,7 @@ def test_role_prompt_loading_and_tool_list_intersection(tmp_path: Path) -> None:
         name="bad",
         role="coder",
         system_prompt_file="../etc/passwd",
-        image="pocket/py-node:1.0",
+        image="pocket/py-node:1.1",
     )
     with pytest.raises(AgentLoopError):
         load_role_system_prompt(bad_profile, base_dir=tmp_path)

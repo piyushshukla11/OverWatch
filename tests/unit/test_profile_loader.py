@@ -34,7 +34,7 @@ def test_load_profile_success_full(tmp_path: Path):
 name: coding
 role: coder
 system_prompt_file: prompts/coder.md
-image: pocket/py-node:1.0
+image: pocket/py-node:1.1
 resources:
   cpus: 2.0
   memory: 2g
@@ -65,7 +65,7 @@ tool_overrides:
     assert profile.name == "coding"
     assert profile.role == "coder"
     assert profile.system_prompt_file == "prompts/coder.md"
-    assert profile.image == "pocket/py-node:1.0"
+    assert profile.image == "pocket/py-node:1.1"
     assert profile.resources.cpus == 2.0
     assert profile.resources.memory == "2g"
     assert profile.resources.pids == 512
@@ -83,7 +83,7 @@ def test_load_profile_success_minimal_defaults(tmp_path: Path):
     profile_content = """
 name: general
 role: assistant
-image: pocket/py-node:1.0
+image: pocket/py-node:1.1
 """
     profile_file = tmp_path / "general.yaml"
     profile_file.write_text(profile_content, encoding="utf-8")
@@ -91,7 +91,7 @@ image: pocket/py-node:1.0
     profile = load_profile("general", profiles_dir=tmp_path)
     assert profile.name == "general"
     assert profile.role == "assistant"
-    assert profile.image == "pocket/py-node:1.0"
+    assert profile.image == "pocket/py-node:1.1"
     assert profile.system_prompt_file is None
     # Check default resources and budget
     assert profile.resources.cpus == 1.0
@@ -373,7 +373,7 @@ def test_load_repo_coding_profile():
     assert profile.name == "coding"
     assert profile.role == "coder"
     assert profile.system_prompt_file == "prompts/coder.md"
-    assert profile.image == "pocket/py-node:1.0"
+    assert profile.image == "pocket/py-node:1.1"
     assert profile.resources.cpus == 2.0
     assert profile.resources.memory == "2g"
     assert profile.resources.pids == 512

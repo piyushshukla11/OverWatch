@@ -1,6 +1,6 @@
 """Integration tests for the session-to-Squid egress path.
 
-Opt-in: requires Docker available from the host and the ``pocket/py-node:1.0``
+Opt-in: requires Docker available from the host and the ``pocket/py-node:1.1``
 image built locally.  Skip gracefully with a clear reason if either is missing.
 
 RUN:
@@ -35,7 +35,7 @@ import pytest
 # Constants
 # ---------------------------------------------------------------------------
 SQUID_IMAGE = "ubuntu/squid:5.2-22.04_beta"
-SESSION_IMAGE = "pocket/py-node:1.0"
+SESSION_IMAGE = "pocket/py-node:1.1"
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 SQUID_CONF = REPO_ROOT / "infra" / "squid.conf"

@@ -151,7 +151,7 @@ def test_get_profiles_filters_tools_by_server_and_policy_intersection(
     (profiles_dir / "custom.yaml").write_text(
         "name: custom\n"
         "role: routine\n"
-        "image: pocket/py-node:1.0\n"
+        "image: pocket/py-node:1.1\n"
         "mcp_servers:\n"
         "  files: { root: /workspace }\n"
         "  custom_unlisted_server: {}\n",

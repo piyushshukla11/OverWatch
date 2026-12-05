@@ -24,6 +24,7 @@ Base path: `/api/v1`. JSON in/out. Errors: `{ "error": ErrorBody }`.
 | POST | `/sessions/{id}/takeover` | `{enabled: boolean}` | `{state}` | F-05 |
 | POST | `/sessions/{id}/end` | | `{state}` | F-08 |
 | POST | `/sessions/{id}/message` | `{text: string}` | `{ok: true}` | F-05 |
+| GET | `/sessions/{id}/workspace.tar` | | tar of `/workspace` (active or paused only, max 200 MB) | F-05 |
 
 ### Approvals
 

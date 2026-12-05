@@ -44,6 +44,7 @@ from control_plane.sessions.container_manager import (
     SessionContainerInfo,
     SessionContainerManager,
     SubnetPool,
+    WorkspaceTooLargeError,
     clamp_resources,
     parse_memory_to_bytes,
     session_container_name,
@@ -210,7 +211,7 @@ def test_hardening_options_applied_strictly(mock_docker, repo_profiles_dir):
     mock_docker.containers.create.assert_called_once()
     _, kwargs = mock_docker.containers.create.call_args
 
-    assert kwargs["image"] == "pocket/py-node:1.0"
+    assert kwargs["image"] == "pocket/py-node:1.1"
     assert kwargs["name"] == f"sess_{SESSION_ID_1}"
     assert kwargs["user"] == "1000:1000"
     assert kwargs["read_only"] is True
@@ -593,7 +594,7 @@ def test_parse_memory_to_bytes_units():
 # ---------------------------------------------------------------------------
 def test_validate_profile_image_pinned():
     """Pinned image tags are accepted."""
-    assert validate_profile_image("pocket/py-node:1.0") == "pocket/py-node:1.0"
+    assert validate_profile_image("pocket/py-node:1.1") == "pocket/py-node:1.1"
     assert validate_profile_image("custom/base:v2.1.3") == "custom/base:v2.1.3"
 
 
@@ -1580,3 +1581,16 @@ def test_started_container_missing_runtime_ip_fails_closed_and_rolls_back(
     mock_docker.networks.create.return_value.remove.assert_called_once()
     mock_docker.volumes.create.return_value.remove.assert_called_once_with(force=True)
     assert mgr.subnet_pool.active_count == 0
+
+
+def test_export_workspace_returns_archive_and_enforces_size_cap():
+    client = MagicMock()
+    container = client.containers.get.return_value
+    container.get_archive.side_effect = lambda _path: (iter([b"ab", b"cd"]), {})
+    manager = SessionContainerManager(docker_client=client)
+    session_id = "s_01ABCDEFGHJKMNPQRSTVWXYZ01"
+
+    assert manager.export_workspace(session_id) == b"abcd"
+    container.get_archive.assert_called_with("/workspace")
+    with pytest.raises(WorkspaceTooLargeError):
+        manager.export_workspace(session_id, max_bytes=3)

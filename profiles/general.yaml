@@ -1,7 +1,7 @@
 name: general
 role: assistant
 system_prompt_file: prompts/assistant.md
-image: pocket/py-node:1.0
+image: pocket/py-node:1.1
 resources: { cpus: 1.0, memory: 1g, pids: 256, ttl_minutes: 60 }
 budget: { max_tool_calls: 200, max_usd: 1.00 }
 mcp_servers:

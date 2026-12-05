@@ -1,11 +1,11 @@
 """Real Docker-backed end-to-end backend lifecycle integration test.
 
 Skips cleanly when Docker or the required local images
-(``pocket/py-node:1.0`` and ``ubuntu/squid:5.2-22.04_beta``) are unavailable.
+(``pocket/py-node:1.1`` and ``ubuntu/squid:5.2-22.04_beta``) are unavailable.
 
 Exercises the full backend path through FastAPI REST + WebSocket routes:
 1. ``POST /api/v1/sessions`` -> ``SessionRunner`` -> ``SessionContainerManager``
-   using ``create_docker_client`` -> real hardened ``pocket/py-node:1.0``
+   using ``create_docker_client`` -> real hardened ``pocket/py-node:1.1``
    container + temporary Squid proxy + real ``SessionMcpRuntime`` servers.
 2. Tool execution (``files.write`` allowed) and sensitive tool approval
    (``files.delete`` asked -> ``GET /approvals`` -> ``POST /approvals/{id}``).
@@ -63,7 +63,7 @@ from control_plane.sessions.session_runner import RuntimeRegistry, SessionRunner
 from fastapi.testclient import TestClient
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-SESSION_IMAGE = "pocket/py-node:1.0"
+SESSION_IMAGE = "pocket/py-node:1.1"
 SQUID_IMAGE = "ubuntu/squid:5.2-22.04_beta"
 SQUID_CONF = REPO_ROOT / "infra" / "squid.conf"
 SQUID_ENTRYPOINT = REPO_ROOT / "infra" / "entrypoint.sh"

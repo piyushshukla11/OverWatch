@@ -1,6 +1,6 @@
 """Docker-backed integration smoke test for ``SessionMcpRuntime``.
 
-Skips cleanly when Docker or the local ``pocket/py-node:1.0`` image is
+Skips cleanly when Docker or the local ``pocket/py-node:1.1`` image is
 unavailable. Runs a real hardened session container and exercises gateway
 ``AuditedGatewayCoordinator`` -> ``SessionMcpRuntime`` -> ``docker exec`` stdio
 for ``files``, ``terminal``, and ``desktop`` (auto-starting Xvfb + openbox).
@@ -39,7 +39,7 @@ from control_plane.sessions.profile_loader import load_profile
 from fastapi.testclient import TestClient
 from starlette.websockets import WebSocketDisconnect
 
-SESSION_IMAGE = "pocket/py-node:1.0"
+SESSION_IMAGE = "pocket/py-node:1.1"
 SESSION_ID = "s_01ABCDEFGHJKMNPTVW12345678"
 TEST_APP_TOKEN = "docker-live-view-test-token"
 BASE_NOW = datetime(2026, 11, 27, 2, 0, 0, tzinfo=UTC)

@@ -6,7 +6,7 @@ This directory contains container definitions for the hardened session workspace
 
 ## 1. Image Specification
 
-- **Target Image Tag**: `pocket/py-node:1.0`
+- **Target Image Tag**: `pocket/py-node:1.1`
 - **Dockerfile Path**: `images/base/Dockerfile`
 - **Base Image**: `debian:bookworm-20240904-slim` (pinned, non-latest Debian 12 snapshot)
 
@@ -14,6 +14,7 @@ This directory contains container definitions for the hardened session workspace
 | Component | Package / Source | Version / Purpose |
 |---|---|---|
 | OS Base | Debian 12 Bookworm | `debian:bookworm-20240904-slim` |
+| Version Control | `git` | Clone and inspect repositories through the egress proxy |
 | Virtual Display | `xvfb` | Headless X11 virtual framebuffer |
 | Window Manager | `openbox` | Minimal, lightweight X11 window manager |
 | Remote Desktop VNC | `kasmvncserver` | Official GitHub release v1.3.3 (`kasmvncserver_bookworm_1.3.3_amd64.deb`) |
@@ -32,7 +33,7 @@ This directory contains container definitions for the hardened session workspace
 Build the image locally using the repository root as the Docker build context:
 
 ```bash
-docker build -t pocket/py-node:1.0 -f images/base/Dockerfile .
+docker build -t pocket/py-node:1.1 -f images/base/Dockerfile .
 ```
 
 ### In-Container MCP Server Commands (`stdio`)
@@ -87,7 +88,7 @@ docker run -d --name sess_$ID \
   --pids-limit 256 --memory 1g --cpus 1.0 \
   --network sess_net_$ID \
   -e HTTP_PROXY=http://egress:3128 -e HTTPS_PROXY=http://egress:3128 \
-  pocket/py-node:1.0
+  pocket/py-node:1.1
 ```
 
 ### Security Invariants (docs/SECURITY.md)

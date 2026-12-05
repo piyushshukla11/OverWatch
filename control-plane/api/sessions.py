@@ -38,6 +38,7 @@ from control_plane.gateway.mcp_runtime import McpRuntimeError, SessionMcpRuntime
 from control_plane.sessions.container_manager import (
     ContainerManagerError,
     SessionContainerManager,
+    WorkspaceTooLargeError,
 )
 from control_plane.sessions.session_runner import (
     SessionRunner,
@@ -1010,6 +1011,39 @@ def get_session_budget_route(
             "usd_max": None,
         }
     return dict(budget_events[-1].data)
+
+
+@router.get("/sessions/{session_id}/workspace.tar")
+async def download_session_workspace(
+    session_id: str,
+    owner_id: str = Depends(require_owner_id),
+    session_factory: sessionmaker[Session] = Depends(get_session_factory),
+    container_manager: SessionContainerManager = Depends(get_container_manager),
+) -> Response:
+    """Download an owned live session's workspace; it is destroyed at session end."""
+    row = _load_owned_session_row(session_factory, session_id, owner_id)
+    if row.state not in ACTIVE_STREAM_STATES:
+        raise ApiError(
+            409,
+            ErrorCode.SESSION_INACTIVE,
+            f"Session '{session_id}' has no workspace (state={row.state}).",
+        )
+    try:
+        archive = await anyio.to_thread.run_sync(
+            container_manager.export_workspace, session_id
+        )
+    except WorkspaceTooLargeError as exc:
+        raise ApiError(413, ErrorCode.ARG_INVALID, str(exc)) from exc
+    except ContainerManagerError as exc:
+        raise ApiError(502, ErrorCode.UPSTREAM_ERROR, str(exc)) from exc
+    return Response(
+        content=archive,
+        media_type="application/x-tar",
+        headers={
+            "Content-Disposition": f'attachment; filename="{session_id}.tar"',
+            "Cache-Control": "no-store",
+        },
+    )
 
 
 @router.get("/sessions/{session_id}/screenshot")

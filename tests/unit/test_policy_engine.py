@@ -39,7 +39,7 @@ def _make_profile(
     return Profile(
         name="custom",
         role="assistant",
-        image="pocket/py-node:1.0",
+        image="pocket/py-node:1.1",
         mcp_servers=(
             mcp_servers
             if mcp_servers is not None

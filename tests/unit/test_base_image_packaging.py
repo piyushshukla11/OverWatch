@@ -68,7 +68,7 @@ def test_images_readme_documents_root_context_and_mcp_commands() -> None:
     """README uses repo root build context and documents Playwright + all 4 servers."""
     readme = IMAGES_README_PATH.read_text(encoding="utf-8")
 
-    assert "docker build -t pocket/py-node:1.0 -f images/base/Dockerfile ." in readme
+    assert "docker build -t pocket/py-node:1.1 -f images/base/Dockerfile ." in readme
     assert "-f images/base/Dockerfile images/base" not in readme
 
     for server in ("terminal", "files", "desktop", "browser"):
