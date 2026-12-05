@@ -840,3 +840,20 @@ def test_unimplemented_tools_are_not_offered(loop_env: dict) -> None:
     }
     assert "files.read" in names
     assert "files.upload" not in names
+
+
+def test_screenshot_result_reaches_the_model_as_an_image(loop_env: dict) -> None:
+    adapters: list = []
+    turn = LlmTurnResponse(
+        tool_calls=(LlmToolCall(call_id="c1", tool="files.list", args={"path": "."}),)
+    )
+    _run(
+        loop_env,
+        [turn, LlmTurnResponse(assistant_text="seen")],
+        MagicMock(return_value={"image_b64": "iVBORw0KGgoAAAA", "width": 4}),
+        adapters,
+    )
+
+    message = adapters[0].recorded_calls[1].messages[-1]
+    assert message.images == ("data:image/png;base64,iVBORw0KGgoAAAA",)
+    assert "iVBORw0KGgo" not in message.content

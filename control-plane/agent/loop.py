@@ -281,6 +281,24 @@ def _bound_tool_result_text(result: Any, cap_bytes: int) -> str:
     return raw[: cap_bytes - suffix_bytes].decode("utf-8", errors="ignore") + suffix
 
 
+def _tool_result_message(call: ToolCall, result: Any, cap_bytes: int) -> LlmMessage:
+    """Build a tool message, passing screenshots to the model as images."""
+    images: tuple[str, ...] = ()
+    if isinstance(result, dict):
+        encoded = result.get("image_b64")
+        if isinstance(encoded, str) and encoded:
+            mime = "image/jpeg" if encoded.startswith("/9j/") else "image/png"
+            images = (f"data:{mime};base64,{encoded}",)
+            result = {**result, "image_b64": "(attached as an image)"}
+    return LlmMessage(
+        role="tool",
+        content=_bound_tool_result_text(result, cap_bytes),
+        tool_call_id=call.call_id,
+        tool_name=call.tool,
+        images=images,
+    )
+
+
 def _emit_event(
     event_bus: EventBus,
     *,
@@ -822,10 +840,6 @@ class AgentLoop:
             )
 
         duration_ms = round((time.monotonic_ns() - start_ns) / 1_000_000, 3)
-        bounded_text = _bound_tool_result_text(
-            output,
-            self._policy.defaults.output_cap_bytes,
-        )
         try:
             _emit_event(
                 self._event_bus,
@@ -852,11 +866,8 @@ class AgentLoop:
             )
 
         messages.append(
-            LlmMessage(
-                role="tool",
-                content=bounded_text,
-                tool_call_id=candidate_call.call_id,
-                tool_name=candidate_call.tool,
+            _tool_result_message(
+                candidate_call, output, self._policy.defaults.output_cap_bytes
             )
         )
         return self._run_from_state(
@@ -1579,10 +1590,6 @@ class AgentLoop:
 
             # Allowed call executed via injected gateway executor
             raw_result = audited.tool_result.result
-            bounded_text = _bound_tool_result_text(
-                raw_result,
-                self._policy.defaults.output_cap_bytes,
-            )
             tool_failed = isinstance(raw_result, dict) and (
                 raw_result.get("ok") is False
                 or (
@@ -1680,11 +1687,8 @@ class AgentLoop:
             )
 
         messages.append(
-            LlmMessage(
-                role="tool",
-                content=bounded_text,
-                tool_call_id=call.call_id,
-                tool_name=call.tool,
+            _tool_result_message(
+                call, raw_result, self._policy.defaults.output_cap_bytes
             )
         )
         return None

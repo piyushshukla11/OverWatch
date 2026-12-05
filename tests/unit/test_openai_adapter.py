@@ -20,6 +20,7 @@ from control_plane.agent import (
     build_allowed_tools,
     run_session_loop,
 )
+from control_plane.agent.openai_adapter import build_responses_input
 from control_plane.audit.audit_writer import AuditWriter
 from control_plane.db.models import SessionModel
 from control_plane.db.session import create_db_engine, create_session_factory, init_db
@@ -343,3 +344,21 @@ def test_sdk_timeout_auth_and_api_errors_wrap_as_adapter_error() -> None:
                 tools=[],
             )
         assert "sk-secret-key" not in str(err_info.value)
+
+
+def test_screenshots_are_sent_as_images_and_old_ones_dropped() -> None:
+    messages = [
+        LlmMessage(
+            role="tool",
+            content=f"shot {i}",
+            tool_call_id=f"c{i}",
+            images=(f"data:image/png;base64,AAA{i}",),
+        )
+        for i in range(3)
+    ]
+
+    items = build_responses_input(messages, {})
+
+    assert items[0]["output"] == "shot 0"
+    assert items[2]["output"][1]["type"] == "input_image"
+    assert items[2]["output"][1]["image_url"].endswith("AAA2")

@@ -77,6 +77,8 @@ MCP_SERVER_COMMANDS: dict[str, tuple[str, ...]] = {
     "browser": (
         "/opt/overwatch/.venv/bin/python",
         "/opt/overwatch/mcp/browser/server.py",
+        # Headed, so the user can watch the page on the session desktop.
+        "--no-headless",
     ),
 }
 
@@ -88,6 +90,8 @@ DEFAULT_STARTUP_TIMEOUT_S = 15.0
 DEFAULT_CALL_TIMEOUT_S = 45.0
 DEFAULT_DISPLAY_WAIT_S = 5.0
 DEFAULT_DISPLAY_POLL_S = 0.1
+# Screenshots are binary payloads, far larger than the text output cap.
+SCREENSHOT_OUTPUT_CAP_BYTES = 4_000_000
 
 _DOCKER_FRAME_HEADER = struct.Struct(">BxxxI")
 _DOCKER_STDOUT_STREAM = 1
@@ -1211,9 +1215,12 @@ class SessionMcpRuntime:
             container_id = self.verify_container()
 
             env: dict[str, str] | None = None
-            if server_name == "desktop":
+            if server_name in ("desktop", "browser"):
                 display = self.ensure_desktop_display()
-                env = {"DISPLAY": display}
+                env = {
+                    "DISPLAY": display,
+                    "OVERWATCH_OUTPUT_CAP_BYTES": str(SCREENSHOT_OUTPUT_CAP_BYTES),
+                }
 
             try:
                 created = self._client.api.exec_create(
