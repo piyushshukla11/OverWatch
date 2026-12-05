@@ -104,6 +104,10 @@ CREATED → PLANNING → (AWAITING_PLAN_APPROVAL) → STARTING → ACTIVE ⇄ PA
 | ENDING → ENDED | teardown completed (section 7) |
 | any → FAILED | fatal error (container death, repeated failure) → teardown still runs |
 
+Agent conversations and runtimes are held in memory. On startup the control plane
+tears down every unfinished session, cancels its pending approvals and marks it
+`FAILED` (or `ENDED` if it was already ending).
+
 ## 6. Environment profiles
 
 A profile is a YAML file under `/profiles` defining role, image, resources, MCP servers, scopes, egress allowlist and budget. The agent can choose a profile; it cannot widen one. Unknown requests for extra servers, scopes or registries become an **ask**. MVP ships `coding.yaml` and `general.yaml`; `daily_routine.yaml` (Calendar + Gmail) is DEMO.
