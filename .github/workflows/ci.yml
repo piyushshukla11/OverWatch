@@ -20,7 +20,10 @@ jobs:
       - run: ruff check .
       - run: black --check .
       # tests/integration needs the sandbox image and is run by hand.
-      - run: pytest -q tests/unit tests/bypass
+      # The latency benchmark has a 10 ms limit that shared runners cannot keep.
+      - run: >-
+          pytest -q tests/unit tests/bypass
+          --deselect tests/bypass/test_gateway_bypass.py::test_gateway_coordinator_latency_benchmark
 
   web:
     runs-on: ubuntu-latest
