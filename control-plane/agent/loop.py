@@ -356,6 +356,7 @@ class AgentLoop:
         dry_run_manager: DryRunManager | None = None,
         pricing: Mapping[str, ModelPricing] | None = None,
         require_usd_accounting: bool | None = None,
+        wait_while_paused: Callable[[], SessionState] | None = None,
     ) -> None:
         self._llm = llm
         self._coordinator = coordinator
@@ -372,6 +373,7 @@ class AgentLoop:
         self._dry_run_manager = dry_run_manager
         self._loop_breaker = LoopBreaker()
         self._consecutive_failures = 0
+        self._wait_while_paused = wait_while_paused
         resolved_pricing = (
             dict(pricing) if pricing is not None else load_pricing_from_env()
         )
@@ -820,7 +822,23 @@ class AgentLoop:
             )
             if report is not None:
                 return self._paused_result(
-                    report, session_id, calls_used, calls_max, turns, audit_seqs
+                    report,
+                    session_id=session_id,
+                    system_prompt=continuation.system_prompt,
+                    tools=continuation.tools,
+                    messages=messages,
+                    unanswered=(
+                        LlmToolCall(
+                            call_id=candidate_call.call_id,
+                            tool=candidate_call.tool,
+                            args={},
+                        ),
+                        *continuation.remaining_tool_calls,
+                    ),
+                    calls_used=calls_used,
+                    calls_max=calls_max,
+                    turns=turns,
+                    audit_seqs=audit_seqs,
                 )
             messages.append(self._failure_message(candidate_call, "error", exec_error))
             return self._run_from_state(
@@ -886,6 +904,12 @@ class AgentLoop:
             drain_messages=drain_messages,
         )
 
+    def _current_state(self, session_state: SessionState) -> SessionState:
+        """Hold the run while the user has the session paused."""
+        if self._wait_while_paused is None:
+            return session_state
+        return self._wait_while_paused()
+
     def _record_failure(
         self,
         *,
@@ -939,16 +963,43 @@ class AgentLoop:
             tool_name=call.tool,
         )
 
-    @staticmethod
     def _paused_result(
+        self,
         report: ProblemReport,
+        *,
         session_id: str,
+        system_prompt: str,
+        tools: tuple[ToolDefinition, ...],
+        messages: list[LlmMessage],
+        unanswered: tuple[LlmToolCall, ...],
         calls_used: int,
         calls_max: int,
         turns: int,
         audit_seqs: list[int],
     ) -> AgentLoopResult:
+        """Pause for the user, keeping a conversation that can be continued."""
+        # Every requested call needs an answer before the model can be called again.
+        history = list(messages) + [
+            LlmMessage(
+                role="tool",
+                content=f"Not completed: the session paused. {report.what_failed}",
+                tool_call_id=item.call_id,
+                tool_name=item.tool,
+            )
+            for item in unanswered
+        ]
+        snapshot = AgentConversationSnapshot(
+            session_id=session_id,
+            system_prompt=system_prompt,
+            tools=tools,
+            messages=tuple(history),
+            calls_used=calls_used,
+            calls_max=calls_max,
+            turns=turns,
+            audit_seqs=tuple(audit_seqs),
+        )
         return AgentLoopResult(
+            snapshot=snapshot,
             session_id=session_id,
             status="paused",
             error=ErrorBody(code=ErrorCode.LOOP_DETECTED, message=report.what_failed),
@@ -1090,6 +1141,7 @@ class AgentLoop:
                     if isinstance(queued_text, str) and queued_text.strip():
                         messages.append(LlmMessage(role="user", content=queued_text))
 
+            session_state = self._current_state(session_state)
             turns += 1
             try:
                 turn = self._llm.next_turn(
@@ -1277,6 +1329,7 @@ class AgentLoop:
         ) = None,
     ) -> AgentLoopResult | None:
         """Process one requested tool call, returning a result only on stop."""
+        session_state = self._current_state(session_state)
         if calls_used >= calls_max:
             err = ErrorBody(
                 code=ErrorCode.BUDGET_EXCEEDED,
@@ -1426,11 +1479,15 @@ class AgentLoop:
             if report is not None:
                 return self._paused_result(
                     report,
-                    session_id,
-                    new_calls_used,
-                    calls_max,
-                    turns,
-                    audit_seqs,
+                    session_id=session_id,
+                    system_prompt=system_prompt,
+                    tools=tools,
+                    messages=messages,
+                    unanswered=(llm_call, *remaining_tool_calls),
+                    calls_used=new_calls_used,
+                    calls_max=calls_max,
+                    turns=turns,
+                    audit_seqs=audit_seqs,
                 )
             messages.append(self._failure_message(call, "error", exec_error))
             return None
@@ -1497,11 +1554,15 @@ class AgentLoop:
                 if report is not None:
                     return self._paused_result(
                         report,
-                        session_id,
-                        new_calls_used,
-                        calls_max,
-                        turns,
-                        audit_seqs,
+                        session_id=session_id,
+                        system_prompt=system_prompt,
+                        tools=tools,
+                        messages=messages,
+                        unanswered=(llm_call, *remaining_tool_calls),
+                        calls_used=new_calls_used,
+                        calls_max=calls_max,
+                        turns=turns,
+                        audit_seqs=audit_seqs,
                     )
                 messages.append(self._failure_message(call, "block", err))
                 return None
@@ -1634,18 +1695,17 @@ class AgentLoop:
                         event_type="problem_report",
                         data=report.model_dump(),
                     )
-                    return AgentLoopResult(
+                    return self._paused_result(
+                        report,
                         session_id=session_id,
-                        status="paused",
-                        error=ErrorBody(
-                            code=ErrorCode.LOOP_DETECTED,
-                            message=report.what_failed,
-                        ),
-                        problem_report=report,
+                        system_prompt=system_prompt,
+                        tools=tools,
+                        messages=messages,
+                        unanswered=(llm_call, *remaining_tool_calls),
                         calls_used=new_calls_used,
                         calls_max=calls_max,
                         turns=turns,
-                        audit_seqs=tuple(audit_seqs),
+                        audit_seqs=audit_seqs,
                     )
             else:
                 self._consecutive_failures = 0

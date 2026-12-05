@@ -857,3 +857,14 @@ def test_screenshot_result_reaches_the_model_as_an_image(loop_env: dict) -> None
     message = adapters[0].recorded_calls[1].messages[-1]
     assert message.images == ("data:image/png;base64,iVBORw0KGgoAAAA",)
     assert "iVBORw0KGgo" not in message.content
+
+
+def test_paused_run_keeps_a_conversation_that_can_continue(loop_env: dict) -> None:
+    res = _run(
+        loop_env, [_list_turn(f"c{i}", "/etc") for i in range(3)], MagicMock(), []
+    )
+
+    assert res.status == "paused" and res.snapshot is not None
+    requested = {c.call_id for m in res.snapshot.messages for c in m.tool_calls}
+    answered = {m.tool_call_id for m in res.snapshot.messages if m.role == "tool"}
+    assert requested == answered

@@ -857,6 +857,12 @@ def edit_session_plan_route(
     return {"plan": updated.model_dump()}
 
 
+_PROBLEM_FOLLOW_UPS = {
+    "retry": "Retry the step that failed.",
+    "skip_step": "Skip the step that failed and continue with the task.",
+}
+
+
 @router.post("/sessions/{session_id}/problem/{action}")
 def problem_action_route(
     session_id: str,
@@ -864,6 +870,9 @@ def problem_action_route(
     owner_id: str = Depends(require_owner_id),
     session_factory: sessionmaker[Session] = Depends(get_session_factory),
     event_bus: EventBus = Depends(get_event_bus),
+    container_manager: SessionContainerManager = Depends(get_container_manager),
+    session_runner: SessionRunner = Depends(get_session_runner),
+    clock: Callable[[], datetime] = Depends(get_stream_clock),
 ) -> dict[str, str]:
     """Apply a user-selected F-14 problem report fix action on a paused session."""
     allowed_actions = {"retry", "skip_step", "reconnect", "end_session", "edit_plan"}
@@ -880,8 +889,19 @@ def problem_action_route(
             ErrorCode.SESSION_INACTIVE,
             f"Session '{session_id}' is not paused (state={row.state}).",
         )
-    next_state = "ENDED" if action == "end_session" else "ACTIVE"
-    now_iso = format_utc_iso(datetime.now(UTC))
+    if action == "end_session":
+        # A real end: close the runtime and remove the sandbox.
+        return end_session_route(
+            session_id=session_id,
+            owner_id=owner_id,
+            session_factory=session_factory,
+            container_manager=container_manager,
+            event_bus=event_bus,
+            session_runner=session_runner,
+            clock=clock,
+        )
+    next_state = "ACTIVE"
+    now_iso = format_utc_iso(clock())
     with session_factory() as db:
         db_row = db.get(SessionModel, session_id)
         if db_row is not None:
@@ -897,6 +917,11 @@ def problem_action_route(
         )
     except EventBusError:
         pass
+    follow_up = _PROBLEM_FOLLOW_UPS.get(action)
+    if follow_up is not None:
+        # Nothing to continue (for example after a restart) is not an error.
+        with contextlib.suppress(SessionRunnerError):
+            session_runner.send_session_message(session_id=session_id, text=follow_up)
     return {"state": next_state}
 
 
