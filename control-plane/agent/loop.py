@@ -1248,7 +1248,13 @@ class AgentLoop:
                             audit_seqs=tuple(audit_seqs),
                         )
 
-                messages.append(LlmMessage(role="assistant", content=final_text))
+                messages.append(
+                    LlmMessage(
+                        role="assistant",
+                        content=final_text,
+                        provider_content=turn.provider_content,
+                    )
+                )
                 if drain_messages is not None:
                     queued_after = [
                         q for q in drain_messages() if isinstance(q, str) and q.strip()
@@ -1286,6 +1292,7 @@ class AgentLoop:
                     role="assistant",
                     content=turn.assistant_text or "",
                     tool_calls=turn.tool_calls,
+                    provider_content=turn.provider_content,
                 )
             )
 
