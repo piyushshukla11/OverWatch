@@ -99,6 +99,9 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 logger = logging.getLogger(__name__)
 
 
+PAUSE_POLL_INTERVAL_S = 0.25
+
+
 class SessionRunnerError(Exception):
     """Base error raised by ``SessionRunner``."""
 
@@ -622,7 +625,18 @@ class SessionRunner:
             file_reader=lambda path: self._read_workspace_file(runtime, path),
             dry_run=started.dry_run,
             dry_run_manager=self._registry.dry_run_manager,
+            wait_while_paused=lambda: self._wait_while_paused(started.session_id),
         )
+
+    def _wait_while_paused(self, session_id: str) -> SessionState:
+        """Block the worker while paused; return the state that ended the wait."""
+        while True:
+            state = self._get_session_state(session_id)
+            with self._lock:
+                closed = self._registry.is_shutdown or session_id not in self._runtimes
+            if state != "PAUSED" or closed:
+                return "ENDED" if closed or state is None else state
+            time.sleep(PAUSE_POLL_INTERVAL_S)
 
     def apply_dry_run(self, *, session_id: str) -> DryRunApplyResult:
         """Apply recorded dry-run changes with gateway, approval, and drift checks."""
@@ -1020,10 +1034,17 @@ class SessionRunner:
                     self._run_records[session_id] = record
             return record
 
-        if result.status in ("blocked", "budget_exceeded", "error", "paused"):
+        if result.status in ("blocked", "budget_exceeded", "error"):
             self._clear_session_execution_state(
                 session_id, terminal_status=result.status
             )
+        elif result.status == "paused":
+            # Keep the conversation so the user can resume and redirect the agent.
+            with self._lock:
+                ctx = self._registry.session_states.get(session_id)
+                if ctx is not None:
+                    ctx.is_running = False
+                    ctx.snapshot = result.snapshot
 
         if result.status == "paused":
             self._mark_paused_if_active(
