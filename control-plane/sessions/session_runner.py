@@ -28,6 +28,7 @@ Note on deployment:
 from __future__ import annotations
 
 import contextlib
+import logging
 import secrets
 import threading
 import time
@@ -93,6 +94,9 @@ if TYPE_CHECKING:
 SESSION_ID_PREFIX = "s_"
 _CROCKFORD_ALPHABET = "0123456789ABCDEFGHJKMNPQRSTVWXYZ"
 REPO_ROOT = Path(__file__).resolve().parents[2]
+
+
+logger = logging.getLogger(__name__)
 
 
 class SessionRunnerError(Exception):
@@ -557,6 +561,14 @@ class SessionRunner:
         if transitioned:
             with contextlib.suppress(EventBusError):
                 self._emit_state(session_id, "FAILED", reason=reason)
+            # Any session reaching FAILED is torn down (ARCHITECTURE.md section 5).
+            self.close_runtime(session_id)
+            try:
+                self._container_manager.teardown_session(session_id)
+            except Exception:
+                logger.warning(
+                    "Teardown of failed session %s did not complete.", session_id
+                )
         return transitioned
 
     def _mark_paused_if_active(self, session_id: str, *, reason: str) -> bool:

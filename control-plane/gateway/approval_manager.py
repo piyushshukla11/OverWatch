@@ -482,6 +482,38 @@ class ApprovalManager:
 
         return results
 
+    def cancel_pending(
+        self,
+        *,
+        session_id: str,
+        now: datetime | None = None,
+    ) -> list[ApprovalResolutionResult]:
+        """Time out every pending approval of a session that can no longer run."""
+        now_dt = self._current_utc(now)
+        with self._session_factory() as db:
+            pending_ids = db.scalars(
+                select(ApprovalModel.approval_id).where(
+                    ApprovalModel.session_id == session_id,
+                    ApprovalModel.status == "pending",
+                )
+            ).all()
+
+        results: list[ApprovalResolutionResult] = []
+        for approval_id in pending_ids:
+            try:
+                committed = self._resolve_committed(
+                    approval_id=approval_id,
+                    requested_approve=False,
+                    now_dt=now_dt,
+                    force_timeout=True,
+                )
+            except ApprovalAlreadyResolvedError:
+                continue
+            results.append(
+                self._publish_resolved_event(committed, prior_results=results)
+            )
+        return results
+
     def _resolve_committed(
         self,
         *,
