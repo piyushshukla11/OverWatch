@@ -23,6 +23,8 @@ from control_plane.sessions.egress_policy import (
     validate_source_ip,
 )
 
+PROFILES_DIR = Path(__file__).resolve().parents[2] / "profiles"
+
 # Standard valid test session IDs conforming to CONTRACTS.md Section 1
 # (prefixed Crockford Base32 ULIDs, exactly 26 chars after 's_')
 SESSION_1 = "s_01J80001000000000000000001"
@@ -796,7 +798,7 @@ class TestShippedProfilesCompatibility:
     """
 
     def test_coding_profile_domains_validate(self):
-        profile_path = Path("/home/zogratis/Work/OverWatch/profiles/coding.yaml")
+        profile_path = PROFILES_DIR / "coding.yaml"
         assert profile_path.exists()
         data = yaml.safe_load(profile_path.read_text(encoding="utf-8"))
         domains = data.get("egress_allowlist", [])
@@ -808,7 +810,7 @@ class TestShippedProfilesCompatibility:
             assert domain.lower() in validated
 
     def test_general_profile_domains_validate(self):
-        profile_path = Path("/home/zogratis/Work/OverWatch/profiles/general.yaml")
+        profile_path = PROFILES_DIR / "general.yaml"
         if not profile_path.exists():
             pytest.skip("general.yaml not present in this workspace")
         data = yaml.safe_load(profile_path.read_text(encoding="utf-8"))
