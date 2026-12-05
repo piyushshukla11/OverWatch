@@ -1,3 +1,10 @@
+FROM node:24-slim AS web
+WORKDIR /web
+COPY frontend/web/package.json frontend/web/package-lock.json ./
+RUN npm ci --no-audit --no-fund
+COPY frontend/web/ ./
+RUN npm run build
+
 FROM python:3.12-slim
 
 WORKDIR /app
@@ -14,6 +21,7 @@ COPY control-plane/ ./control-plane/
 COPY policy.yaml ./
 COPY profiles/ ./profiles/
 COPY prompts/ ./prompts/
+COPY --from=web /web/dist ./frontend/web/dist
 
 RUN pip install --no-cache-dir -e .
 

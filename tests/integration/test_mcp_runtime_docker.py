@@ -348,6 +348,8 @@ def test_live_view_browser_acceptance_docker(
         assert (
             entry_resp.headers["location"]
             == f"/api/v1/sessions/{session_id}/view/vnc.html"
+            "?autoconnect=true&resize=scale"
+            f"&path=api%2Fv1%2Fsessions%2F{session_id}%2Fview%2Fwebsockify"
         )
         set_cookie = entry_resp.headers["set-cookie"]
         assert "HttpOnly" in set_cookie

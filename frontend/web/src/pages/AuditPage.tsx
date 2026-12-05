@@ -1,68 +1,52 @@
-import { useMemo, useState } from "react";
-import { Download, Link2, CheckCircle2 } from "lucide-react";
-import { mockHash, REASONS, type Decision } from "../lib/mock";
-import { useStore } from "../lib/store";
-import { Btn, Card, DecisionBadge, fmtTime } from "../components/ui";
+import { useSearchParams } from "react-router-dom";
+import { CheckCircle2, Download, TriangleAlert } from "lucide-react";
+import { api, saveBlob } from "../lib/api";
+import { describe, titleFor } from "../lib/describe";
+import { usePoll } from "../lib/usePoll";
+import { Btn, Card, ErrorNote, fmtTime, fmtWhen, inputClass } from "../components/ui";
 import { cn } from "../lib/utils";
 
 export function AuditPage() {
-  const { sessions } = useStore();
-  const [f, setF] = useState<"all" | Decision>("all");
-  const records = useMemo(() => {
-    const all = sessions.flatMap((s) => s.calls.map((c) => ({ ...c, session: s.id }))).sort((a, b) => a.ts.localeCompare(b.ts));
-    return all.reduce<Array<typeof all[number] & { prev: string; hash: string }>>((chain, r) => {
-      const prev = chain.length ? chain[chain.length - 1]!.hash : "00000000";
-      const hash = mockHash(prev + JSON.stringify(r));
-      chain.push({ ...r, prev, hash });
-      return chain;
-    }, []);
-  }, [sessions]);
-  const shown = records.filter((r) => f === "all" || r.decision === f).reverse();
-
-  const exportJson = () => {
-    const blob = new Blob([JSON.stringify({ kind: "overwatch.audit.receipt", exportedAt: new Date().toISOString(), records }, null, 2)], { type: "application/json" });
-    const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = "overwatch-audit-receipt.json"; a.click(); URL.revokeObjectURL(a.href);
-  };
+  const [params, setParams] = useSearchParams();
+  const sessions = usePoll(api.sessions, 15000);
+  const id = params.get("session") ?? sessions.data?.[0]?.session_id ?? "";
+  const audit = usePoll(async () => (id ? { id, receipt: await api.receipt(id), check: await api.verify(id) } : null), 5000, [id]);
+  const data = audit.data?.id === id ? audit.data : null;
 
   return (
-    <div className="space-y-5">
-      <div className="flex items-end justify-between gap-3">
-        <h1 className="text-2xl font-bold tracking-tight">Audit</h1>
-        <Btn variant="secondary" onClick={exportJson}><Download className="size-4" /> Export receipt</Btn>
-      </div>
-      <Card className="flex gap-3 border-allow/40">
-        <CheckCircle2 className="size-5 shrink-0 text-allow" />
-        <div className="text-sm">
-          <p className="font-semibold">Hash chain verified</p>
-          <p className="text-muted-foreground">{records.length} records chained in order.</p>
-        </div>
-      </Card>
-      <div className="flex gap-2 overflow-x-auto" role="tablist">
-        {(["all", "allow", "ask", "block"] as const).map((k) => (
-          <button key={k} role="tab" aria-selected={f === k} onClick={() => setF(k)} className={cn("min-h-10 shrink-0 rounded-full border px-4 font-mono text-xs uppercase", f === k ? "border-primary bg-accent text-foreground" : "text-muted-foreground")}>
-            {k} {k !== "all" && <span className="opacity-60">{records.filter((r) => r.decision === k).length}</span>}
-          </button>
-        ))}
-      </div>
-      <ol className="relative space-y-3 border-l pl-5">
-        {shown.map((r) => (
-          <li key={r.session + r.seq} className="animate-ow-in relative">
-            <span className="absolute -left-[26px] top-3 size-2.5 rounded-full border-2 border-background bg-primary" />
-            <Card className="p-3">
-              <div className="flex items-center gap-2">
-                <span className="min-w-0 flex-1 truncate font-mono text-sm font-semibold">{r.tool}</span>
-                <DecisionBadge d={r.decision} />
-              </div>
-              <p className="mt-1 text-xs"><span className="font-mono">{r.reason}</span> <span className="text-muted-foreground">— {REASONS[r.reason]}</span></p>
-              <p className="mt-2 flex flex-wrap items-center gap-x-3 font-mono text-[11px] text-muted-foreground">
-                <span>{fmtTime(r.ts)}</span><span>{r.session}#{r.seq}</span>
-                <span className="flex items-center gap-1"><Link2 className="size-3" />{r.prev.slice(0, 6)}→{r.hash.slice(0, 6)}</span>
-              </p>
-            </Card>
-          </li>
-        ))}
-        {shown.length === 0 && <p className="text-sm text-muted-foreground">No records for this filter.</p>}
-      </ol>
+    <div className="space-y-4">
+      <h1 className="text-2xl font-bold tracking-tight">Audit</h1>
+      <select aria-label="Session" value={id} onChange={(e) => setParams({ session: e.target.value })} className={inputClass}>
+        {sessions.data?.map((s) => <option key={s.session_id} value={s.session_id}>{titleFor(s.session_id, s.profile)} — {fmtWhen(s.created_at)}</option>)}
+      </select>
+      {(sessions.error || audit.error) && <ErrorNote>{sessions.error || audit.error}</ErrorNote>}
+      {sessions.data?.length === 0 && <p className="text-sm text-muted-foreground">Nothing to audit yet.</p>}
+      {data && (
+        <>
+          <Card className={cn("flex items-center gap-3", data.check.valid ? "border-allow/40" : "border-block/60")}>
+            {data.check.valid ? <CheckCircle2 className="size-5 shrink-0 text-allow" /> : <TriangleAlert className="size-5 shrink-0 text-block" />}
+            <div className="min-w-0 flex-1 text-sm">
+              <p className="font-semibold">{data.check.valid ? "Hash chain verified" : `Chain broken at record ${data.check.broken_at}`}</p>
+              <p className="truncate font-mono text-xs text-muted-foreground">{data.receipt.entries.length} records · head {data.receipt.chain_head_hash.slice(0, 16)}</p>
+            </div>
+            <Btn variant="secondary" onClick={() => saveBlob(new Blob([JSON.stringify(data.receipt, null, 2)], { type: "application/json" }), `${id}-receipt.json`)}><Download className="size-4" /> Receipt</Btn>
+          </Card>
+          <ol className="space-y-2">
+            {[...data.receipt.entries].reverse().map((e) => (
+              <li key={e.seq}>
+                <Card className="p-3">
+                  <p className="line-clamp-2 break-all text-sm">{describe(e.tool, e.args_redacted)}</p>
+                  <p className="mt-1.5 flex flex-wrap gap-x-3 font-mono text-[11px] text-muted-foreground">
+                    <span className={cn("font-semibold uppercase", e.decision.includes("block") || e.decision.includes("denied") ? "text-block" : e.decision.startsWith("asked") ? "text-ask" : "text-allow")}>{e.decision.replace("_", " ")}</span>
+                    <span>#{e.seq}</span><span>{e.tool}</span><span>{fmtTime(e.ts)}</span><span>{e.hash.slice(0, 8)}</span>
+                  </p>
+                  <p className="mt-1 break-all text-xs text-muted-foreground">{e.reason}</p>
+                </Card>
+              </li>
+            ))}
+          </ol>
+        </>
+      )}
     </div>
   );
 }
