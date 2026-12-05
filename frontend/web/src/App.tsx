@@ -1,31 +1,37 @@
-import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
+import { useEffect, useState } from "react";
+import { HashRouter, Navigate, Route, Routes } from "react-router-dom";
 import { Shell } from "./components/Shell";
-import { StoreProvider } from "./lib/store";
+import { getToken } from "./lib/api";
 import { ToastHost } from "./lib/toast";
+import { AuditPage } from "./pages/AuditPage";
+import { ConnectPage } from "./pages/ConnectPage";
 import { HomePage } from "./pages/HomePage";
 import { NewTaskPage } from "./pages/NewTaskPage";
-import { PlanPreviewPage } from "./pages/PlanPreviewPage";
 import { SessionPage } from "./pages/SessionPage";
-import { AuditPage } from "./pages/AuditPage";
 import { SettingsPage } from "./pages/SettingsPage";
 
 export default function App() {
+  const [token, setCurrent] = useState(getToken);
+  useEffect(() => {
+    const changed = () => setCurrent(getToken());
+    window.addEventListener("overwatch:token", changed);
+    return () => window.removeEventListener("overwatch:token", changed);
+  }, []);
   return (
-    <BrowserRouter>
-      <StoreProvider>
+    <HashRouter>
+      {token ? (
         <Shell>
           <Routes>
             <Route path="/" element={<HomePage />} />
             <Route path="/new" element={<NewTaskPage />} />
-            <Route path="/plan" element={<PlanPreviewPage />} />
             <Route path="/session/:id" element={<SessionPage />} />
             <Route path="/audit" element={<AuditPage />} />
             <Route path="/settings" element={<SettingsPage />} />
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
         </Shell>
-        <ToastHost />
-      </StoreProvider>
-    </BrowserRouter>
+      ) : <ConnectPage />}
+      <ToastHost />
+    </HashRouter>
   );
 }

@@ -678,6 +678,8 @@ def test_live_view_entry_assets_and_websockify_isolation(
     assert entry.status_code == 302
     assert (
         entry.headers["location"] == f"/api/v1/sessions/{SESSION_ACTIVE}/view/vnc.html"
+        "?autoconnect=true&resize=scale"
+        f"&path=api%2Fv1%2Fsessions%2F{SESSION_ACTIVE}%2Fview%2Fwebsockify"
     )
     set_cookie = entry.headers["set-cookie"]
     assert "HttpOnly" in set_cookie

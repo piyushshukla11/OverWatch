@@ -9,7 +9,7 @@ from collections.abc import Callable
 from datetime import UTC, datetime
 from functools import partial
 from typing import Any
-from urllib.parse import urlsplit
+from urllib.parse import urlencode, urlsplit
 
 import anyio
 from control_plane.api.deps import (
@@ -1013,6 +1013,23 @@ def get_session_budget_route(
     return dict(budget_events[-1].data)
 
 
+@router.get("/sessions/{session_id}/events")
+def list_session_events(
+    session_id: str,
+    after_seq: int = Query(default=0, ge=0),
+    owner_id: str = Depends(require_owner_id),
+    session_factory: sessionmaker[Session] = Depends(get_session_factory),
+    event_bus: EventBus = Depends(get_event_bus),
+) -> dict[str, list[dict[str, Any]]]:
+    """Return an owned session's stored events, including after it has ended."""
+    _load_owned_session_row(session_factory, session_id, owner_id)
+    try:
+        events = event_bus.replay(session_id=session_id, last_seq=after_seq)
+    except EventBusError as exc:
+        raise ApiError(500, ErrorCode.UPSTREAM_ERROR, str(exc)) from exc
+    return {"events": [event.model_dump() for event in events]}
+
+
 @router.get("/sessions/{session_id}/workspace.tar")
 async def download_session_workspace(
     session_id: str,
@@ -1169,8 +1186,13 @@ async def get_session_view_entry(
     target = request.url_for(
         "get_session_view_asset", session_id=session_id, asset_path="vnc.html"
     )
+    # KasmVNC connects to "/websockify" unless told where the proxy route is.
+    socket_path = str(target.path).removesuffix("vnc.html").lstrip("/") + "websockify"
+    client_options = urlencode(
+        {"autoconnect": "true", "resize": "scale", "path": socket_path}
+    )
     response = RedirectResponse(
-        url=str(target.path),
+        url=f"{target.path}?{client_options}",
         status_code=status.HTTP_302_FOUND,
         headers={"Cache-Control": "no-store"},
     )

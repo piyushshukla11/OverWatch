@@ -1,55 +1,65 @@
-import { CheckCircle2, ShieldAlert, Ban, Pause, Play, CircleStop, Clock } from "lucide-react";
 import type { ReactNode } from "react";
-import type { Decision, Risk, SessionState, ToolCall } from "../lib/mock";
-import { REASONS } from "../lib/mock";
+import { Ban, Check, CircleDashed, CircleStop, Clock, FlaskConical, Pause, Play, ShieldAlert, TriangleAlert, X } from "lucide-react";
+import type { SessionState } from "../lib/api";
+import type { Budget as BudgetData, CallStatus, Item } from "../lib/feed";
+import { describe } from "../lib/describe";
 import { cn } from "../lib/utils";
 
-const decisionMeta: Record<Decision, { label: string; icon: typeof CheckCircle2; cls: string }> = {
-  allow: { label: "ALLOW", icon: CheckCircle2, cls: "text-allow bg-allow/10 border-allow/30" },
-  ask: { label: "ASK", icon: ShieldAlert, cls: "text-ask bg-ask/10 border-ask/30" },
-  block: { label: "BLOCK", icon: Ban, cls: "text-block bg-block/10 border-block/30" },
+export function StateBadge({ s }: { s: SessionState | string }) {
+  const [label, icon, cls] =
+    s === "ACTIVE" ? ["ACTIVE", Play, "text-allow border-allow/40 bg-allow/10"] as const
+    : s === "PAUSED" ? ["PAUSED", Pause, "text-ask border-ask/40 bg-ask/10"] as const
+    : s === "AWAITING_PLAN_APPROVAL" ? ["PLAN NEEDS APPROVAL", Clock, "text-ask border-ask/40 bg-ask/10"] as const
+    : s === "FAILED" ? ["FAILED", TriangleAlert, "text-block border-block/40 bg-block/10"] as const
+    : s === "ENDED" || s === "ENDING" ? [s, CircleStop, "text-muted-foreground bg-surface"] as const
+    : [s, CircleDashed, "text-muted-foreground bg-surface"] as const;
+  const Icon = icon;
+  return (
+    <span className={cn("inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 font-mono text-[11px] font-semibold tracking-wider", cls)}>
+      <Icon className="size-3" aria-hidden /> {label}
+    </span>
+  );
+}
+
+const CALL: Record<CallStatus, [string, typeof Check, string]> = {
+  running: ["running", CircleDashed, "text-muted-foreground"],
+  waiting: ["waiting for you", ShieldAlert, "text-ask"],
+  done: ["done", Check, "text-allow"],
+  failed: ["failed", X, "text-block"],
+  blocked: ["blocked by policy", Ban, "text-block"],
+  denied: ["denied", Ban, "text-block"],
+  simulated: ["simulated", FlaskConical, "text-ask"],
 };
 
-export function DecisionBadge({ d }: { d: Decision }) {
-  const m = decisionMeta[d];
+export function CallRow({ c }: { c: Extract<Item, { kind: "call" }> }) {
+  const [label, Icon, cls] = CALL[c.status];
   return (
-    <span className={cn("inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 font-mono text-[11px] font-semibold", m.cls)}>
-      <m.icon className="size-3.5" aria-hidden /> {m.label}
-    </span>
+    <div className="animate-ow-in rounded-lg border bg-surface p-3">
+      <p className="line-clamp-3 break-all text-sm">{describe(c.tool, c.args)}</p>
+      <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 font-mono text-[11px] text-muted-foreground">
+        <span className={cn("flex items-center gap-1 font-semibold", cls)}><Icon className="size-3.5" aria-hidden />{label}</span>
+        <span>{c.tool}</span>
+        {c.ms ? <span>{Math.round(c.ms)}ms</span> : null}
+        <span>{fmtTime(c.ts)}</span>
+      </div>
+      {c.detail && <p className="mt-1.5 break-all text-xs text-muted-foreground">{c.detail}</p>}
+    </div>
   );
 }
 
-export function RiskBadge({ r }: { r: Risk }) {
-  const cls = r === "high" ? "text-block" : r === "medium" ? "text-ask" : "text-allow";
-  return <span className={cn("font-mono text-[11px] uppercase", cls)}>● {r} risk</span>;
-}
-
-export function StateBadge({ s, big }: { s: SessionState; big?: boolean }) {
-  const map = {
-    ACTIVE: { icon: Play, cls: "text-allow border-allow/40 bg-allow/10" },
-    AWAITING: { icon: Clock, cls: "text-ask border-ask/40 bg-ask/10" },
-    PAUSED: { icon: Pause, cls: "text-muted-foreground border-border bg-muted" },
-    ENDED: { icon: CircleStop, cls: "text-muted-foreground border-border bg-surface" },
-  }[s];
-  return (
-    <span className={cn("inline-flex items-center gap-1.5 rounded-full border font-mono font-semibold tracking-wider", map.cls, big ? "px-3 py-1 text-xs" : "px-2 py-0.5 text-[10px]")}>
-      <map.icon className={big ? "size-3.5" : "size-3"} aria-hidden />
-      {s === "AWAITING" ? "NEEDS APPROVAL" : s}
-    </span>
-  );
-}
-
-export function Budget({ used, limit }: { used: number; limit: number }) {
-  const pct = Math.min(100, (used / limit) * 100);
-  const cls = pct > 85 ? "bg-block" : pct > 60 ? "bg-ask" : "bg-primary";
+export function Budget({ b }: { b: BudgetData }) {
+  const usd = b.usd_used !== null && b.usd_max;
+  const used = usd ? b.usd_used! : b.calls_used;
+  const max = usd ? b.usd_max! : (b.calls_max ?? 0);
+  const pct = max ? Math.min(100, (used / max) * 100) : 0;
   return (
     <div>
       <div className="mb-1 flex justify-between font-mono text-[11px] text-muted-foreground">
-        <span>Budget</span>
-        <span>${used.toFixed(2)} / ${limit.toFixed(2)}</span>
+        <span>{b.calls_used} of {b.calls_max ?? "–"} tool calls</span>
+        <span>{usd ? `$${used.toFixed(2)} / $${max.toFixed(2)}` : "cost not priced"}</span>
       </div>
-      <div className="h-1.5 overflow-hidden rounded-full bg-muted" role="progressbar" aria-valuenow={Math.round(pct)} aria-valuemin={0} aria-valuemax={100}>
-        <div className={cn("h-full rounded-full transition-all", cls)} style={{ width: `${pct}%` }} />
+      <div className="h-1.5 overflow-hidden rounded-full bg-muted" role="progressbar" aria-label="Budget used" aria-valuenow={Math.round(pct)} aria-valuemin={0} aria-valuemax={100}>
+        <div className={cn("h-full rounded-full", pct > 85 ? "bg-block" : pct > 60 ? "bg-ask" : "bg-primary")} style={{ width: `${pct}%` }} />
       </div>
     </div>
   );
@@ -57,6 +67,10 @@ export function Budget({ used, limit }: { used: number; limit: number }) {
 
 export function Card({ className, children }: { className?: string; children: ReactNode }) {
   return <div className={cn("rounded-xl border bg-card p-4", className)}>{children}</div>;
+}
+
+export function ErrorNote({ children }: { children: ReactNode }) {
+  return <p role="alert" className="rounded-lg border border-block/40 bg-block/10 p-3 text-sm">{children}</p>;
 }
 
 export function Btn({ variant = "primary", className, ...p }: React.ButtonHTMLAttributes<HTMLButtonElement> & { variant?: "primary" | "secondary" | "danger" | "approve" | "ghost" }) {
@@ -67,34 +81,9 @@ export function Btn({ variant = "primary", className, ...p }: React.ButtonHTMLAt
     approve: "bg-allow text-background hover:bg-allow/90",
     ghost: "text-muted-foreground hover:bg-muted hover:text-foreground",
   }[variant];
-  return <button {...p} className={cn("inline-flex min-h-11 items-center justify-center gap-2 rounded-lg px-4 text-sm font-semibold transition active:scale-[0.98] disabled:opacity-50", v, className)} />;
+  return <button type="button" {...p} className={cn("inline-flex min-h-11 items-center justify-center gap-2 rounded-lg px-4 text-sm font-semibold transition active:scale-[0.98] disabled:opacity-50", v, className)} />;
 }
 
-export const fmtTime = (iso: string) => iso.slice(11, 19) + "Z";
-
-export function CallRow({ c, onReview }: { c: ToolCall; onReview?: () => void }) {
-  const statusLabel = { done: "executed", pending: "awaiting approval", denied: "denied by user", blocked: "blocked by policy", approved: "approved · executed" }[c.status];
-  return (
-    <li className="animate-ow-in rounded-lg border bg-surface p-3">
-      <div className="flex items-center gap-2">
-        <span className="font-mono text-[11px] text-muted-foreground">#{String(c.seq).padStart(2, "0")}</span>
-        <span className="min-w-0 flex-1 truncate font-mono text-sm font-semibold">{c.tool}</span>
-        <DecisionBadge d={c.decision} />
-      </div>
-      <dl className="mt-2 space-y-0.5 font-mono text-[12px]">
-        {Object.entries(c.args).map(([k, v]) => (
-          <div key={k} className="flex gap-2"><dt className="shrink-0 text-muted-foreground">{k}:</dt><dd className="min-w-0 break-all">{v}</dd></div>
-        ))}
-      </dl>
-      <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-muted-foreground">
-        <span className="font-mono text-foreground/80" title={REASONS[c.reason]}>{c.reason}</span>
-        <span>{statusLabel}</span>
-        <span className="font-mono">{c.latencyMs === null ? "—" : `${c.latencyMs}ms`}</span>
-        <span className="font-mono">{fmtTime(c.ts)}</span>
-      </div>
-      {c.status === "pending" && onReview && (
-        <Btn variant="secondary" className="mt-3 w-full border-ask/40 text-ask" onClick={onReview}><ShieldAlert className="size-4" /> Review request</Btn>
-      )}
-    </li>
-  );
-}
+export const inputClass = "w-full rounded-lg border bg-surface px-3 py-2.5 text-base outline-none focus:ring-2 focus:ring-ring";
+export const fmtTime = (iso: string) => new Date(iso).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+export const fmtWhen = (iso: string) => new Date(iso).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });

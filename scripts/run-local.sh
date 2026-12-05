@@ -37,6 +37,17 @@ IMAGE="$(sed -n 's/^image:[[:space:]]*\([^[:space:]#]*\).*/\1/p' profiles/coding
 docker image inspect "$IMAGE" >/dev/null 2>&1 \
     || docker build -t "$IMAGE" -f images/base/Dockerfile .
 
+WEB=frontend/web
+if command -v npm >/dev/null; then
+    if [ ! -f "$WEB/dist/index.html" ] \
+        || [ -n "$(find "$WEB/src" "$WEB/index.html" "$WEB/package.json" -newer "$WEB/dist/index.html" -print -quit)" ]; then
+        echo "Building the web app..."
+        (cd "$WEB" && npm ci --no-audit --no-fund --silent && npm run build --silent)
+    fi
+else
+    echo "warning: npm is not installed, so only the API will be served." >&2
+fi
+
 mkdir -p "$STATE/squid"
 chmod 755 "$STATE" "$STATE/squid"
 [ -f "$STATE/squid/sessions.conf" ] \
@@ -53,6 +64,7 @@ trap 'docker rm -f "$PROXY" >/dev/null 2>&1 || true' EXIT
 
 export DATABASE_URL="${DATABASE_URL:-sqlite:///$STATE/overwatch.db}"
 export OVERWATCH_SQUID_ACL_PATH="$STATE/squid/sessions.conf"
-echo "OverWatch on http://localhost:${PORT:-8000}"
+echo "OverWatch is starting. Open this link to connect a browser (keep it private):"
+echo "  ${PUBLIC_BASE_URL:-http://localhost:${PORT:-8000}}/#token=$APP_TOKEN"
 .venv/bin/uvicorn control_plane.api.main:app \
     --host "${HOST:-127.0.0.1}" --port "${PORT:-8000}" --no-access-log

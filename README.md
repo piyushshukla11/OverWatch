@@ -60,6 +60,12 @@ Any OpenAI Responses API model works, as do Claude models: set
 `LLM_MODEL=claude-opus-5-5` with an Anthropic key in `LLM_API_KEY`. See
 `.env.example` for the other model settings.
 
+The script prints a link with the access token in it; open it to use the web
+app (needs Node.js 20.19+ to build). To use it from a phone on the same network,
+set `HOST=0.0.0.0` and `PUBLIC_BASE_URL=http://<this-machine-ip>:8000` in
+`.env`. That is plain HTTP, so only do it on a network you trust; use the TLS
+overlay for anything else.
+
 Docker Compose (`docker compose up --build`) starts the control plane and egress
 proxy, but intentionally has no Docker socket or implicit Docker daemon
 connection, so session creation stays unavailable until an operator configures

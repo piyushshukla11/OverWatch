@@ -21,6 +21,7 @@ from control_plane.api.devices import router as devices_router
 from control_plane.api.profiles import router as profiles_router
 from control_plane.api.sessions import router as sessions_router
 from control_plane.api.stream import router as stream_router
+from control_plane.api.web import mount_web_app
 from control_plane.events.event_bus import EventBus
 from control_plane.gateway.approval_manager import ApprovalManager
 from control_plane.sessions.recovery import recover_interrupted_sessions
@@ -89,3 +90,4 @@ app.include_router(devices_router)
 app.include_router(profiles_router)
 app.include_router(sessions_router)
 app.include_router(stream_router)
+mount_web_app(app)

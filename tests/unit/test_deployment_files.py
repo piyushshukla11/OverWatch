@@ -21,3 +21,10 @@ def test_compose_passes_llm_settings_and_no_session_proxy():
     )
     assert {"LLM_API_KEY", "LLM_MODEL", "PUBLIC_BASE_URL"} <= env.keys()
     assert not {"HTTP_PROXY", "HTTPS_PROXY"} & env.keys()
+
+
+def test_control_plane_image_builds_and_ships_the_web_app():
+    dockerfile = (REPO_ROOT / "control-plane" / "Dockerfile").read_text()
+
+    assert "npm run build" in dockerfile
+    assert "COPY --from=web /web/dist ./frontend/web/dist" in dockerfile
