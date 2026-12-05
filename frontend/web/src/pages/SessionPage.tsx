@@ -5,6 +5,7 @@ import { api, sameHost, saveBlob, type Approval, type Plan } from "../lib/api";
 import { FINISHED_STATES, useSessionFeed, type Item } from "../lib/feed";
 import { describe, profileText, titleFor } from "../lib/describe";
 import { toast } from "../lib/toast";
+import { usePoll } from "../lib/usePoll";
 import { ApprovalSheet } from "../components/ApprovalSheet";
 import { Btn, Budget, CallRow, Card, ErrorNote, StateBadge, fmtWhen, inputClass } from "../components/ui";
 
@@ -20,6 +21,7 @@ function Session({ id }: { id: string }) {
   const [draft, setDraft] = useState("");
   const [sent, setSent] = useState<Item[]>([]);
   const [screen, setScreen] = useState(false);
+  const profiles = usePoll(api.profiles, 300000);
   const end = useRef<HTMLDivElement>(null);
 
   const state = feed.state;
@@ -56,6 +58,7 @@ function Session({ id }: { id: string }) {
 
   if (!feed.detail) return <div className="space-y-4"><Back />{feed.error ? <ErrorNote>{feed.error}</ErrorNote> : <p className="text-sm text-muted-foreground">Loading…</p>}</div>;
   const d = feed.detail;
+  const ttl = profiles.data?.find((p) => p.name === d.profile)?.ttl_minutes;
 
   return (
     <div className="space-y-4">
@@ -64,6 +67,7 @@ function Session({ id }: { id: string }) {
         <StateBadge s={state ?? d.state} />
         <h1 className="mt-2 break-words text-xl font-bold tracking-tight">{titleFor(id, d.profile)}</h1>
         <p className="font-mono text-xs text-muted-foreground">{profileText(d.profile).title} · {fmtWhen(d.created_at)}</p>
+        {live && ttl && <p className="text-xs text-muted-foreground">Ends automatically at {fmtWhen(new Date(Date.parse(d.created_at) + ttl * 60000).toISOString())}. Its files are deleted then.</p>}
       </div>
       {live && !feed.connected && <p className="flex items-center gap-2 text-xs text-ask"><WifiOff className="size-3.5" /> Reconnecting to live updates…</p>}
       {feed.budget && <Card className="py-3"><Budget b={feed.budget} /></Card>}

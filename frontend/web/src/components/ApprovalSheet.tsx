@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { AlertTriangle, ShieldAlert, X } from "lucide-react";
 import type { Approval } from "../lib/api";
-import { describe } from "../lib/describe";
+import { describe, whyAsked } from "../lib/describe";
 import { Btn } from "./ui";
 
 export function ApprovalSheet({ approval, busy, onDecide, onExpired, onClose }: {
@@ -31,7 +31,7 @@ export function ApprovalSheet({ approval, busy, onDecide, onExpired, onClose }: 
           </div>
           <button type="button" onClick={onClose} aria-label="Close" className="grid size-11 place-items-center rounded-lg text-muted-foreground hover:bg-muted"><X className="size-5" /></button>
         </div>
-        <p className="mt-3 text-sm text-muted-foreground">Why you are asked: {approval.reason}</p>
+        <p className="mt-3 text-sm text-muted-foreground">Why you are asked: {whyAsked(approval.reason)}</p>
         <div className="mt-3 max-h-60 overflow-auto rounded-lg border bg-surface p-3">
           <p className="mb-2 font-mono text-[11px] text-muted-foreground">{approval.tool} · exact arguments (secrets hidden)</p>
           <pre className="whitespace-pre-wrap break-all font-mono text-[12px]">{JSON.stringify(approval.args_redacted, null, 2)}</pre>

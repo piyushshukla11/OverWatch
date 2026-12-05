@@ -58,7 +58,7 @@ Base path: `/api/v1`. JSON in/out. Errors: `{ "error": ErrorBody }`.
 
 | Method | Path | Returns |
 |---|---|---|
-| GET | `/profiles` | `{profiles: {name, role, tools[]}[]}` |
+| GET | `/profiles` | `{profiles: {name, role, ttl_minutes, tools[]}[]}` |
 | GET | `/health` | `{status: "ok"}` |
 | POST | `/devices/push-token` | `{token}` → `{ok: true}` |
 

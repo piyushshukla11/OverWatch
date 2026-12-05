@@ -58,7 +58,7 @@ export function NewTaskPage() {
             <button key={p.name} type="button" aria-pressed={profile === p.name} onClick={() => setProfile(p.name)} className={cn("rounded-xl border bg-card p-4 text-left", profile === p.name && "border-primary ring-1 ring-primary")}>
               <p className="font-semibold">{profileText(p.name).title}</p>
               <p className="text-xs text-muted-foreground">{profileText(p.name).blurb}</p>
-              <p className="mt-2 font-mono text-[11px] text-muted-foreground">{p.tools.length} tools</p>
+              <p className="mt-2 font-mono text-[11px] text-muted-foreground">{p.tools.length} tools · {p.ttl_minutes} min limit</p>
             </button>
           ))}
         </div>

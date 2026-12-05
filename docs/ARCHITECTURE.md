@@ -148,6 +148,12 @@ A lightweight agent on the user's PC opens an outbound WSS tunnel to the control
 ## 12. Non-goals
 Prompt-injection detection, multi-agent crews, billing, marketplace, multi-user teams.
 
+## Session time limit
+
+Every 30 seconds the control plane ends sessions older than their profile's
+`resources.ttl_minutes`, counted from creation: the sandbox and its workspace
+are removed and the session records `time limit reached`.
+
 ## Model providers
 
 `LLM_PROVIDER` selects the adapter (`openai` or `anthropic`); without it,
