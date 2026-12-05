@@ -80,6 +80,11 @@ Pipeline for every call (all steps logged; see `CONTRACTS.md` for types):
 12. return result (truncated, redacted)
 ```
 
+A blocked or failed call is returned to the agent as a tool result so it can try
+another approach. The run stops only for an inactive session, an exhausted budget
+or an unhealthy sandbox. Three identical failures, or eight in a row, pause the
+session with a problem report.
+
 Policy and profile formats: `CONTRACTS.md`. Hardening: `SECURITY.md`.
 
 ## 5. Session lifecycle

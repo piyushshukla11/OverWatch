@@ -764,14 +764,15 @@ def test_session_runner_blocks_container_symlink_escape_via_path_jail(
     session_id = resp.json()["session_id"]
 
     record = _wait_future(registry, session_id)
-    assert record.status == "blocked"
-    assert record.error_code == ErrorCode.PATH_JAIL
+    # The scripted agent repeats the escape, so the loop breaker pauses it.
+    assert record.status == "paused"
+    assert record.error_code == ErrorCode.LOOP_DETECTED
 
     with factory() as db:
         audits = db.scalars(
             select(AuditEntryModel).where(AuditEntryModel.session_id == session_id)
         ).all()
-        assert [(a.tool, a.decision) for a in audits] == [("files.read", "blocked")]
+        assert [(a.tool, a.decision) for a in audits] == [("files.read", "blocked")] * 3
 
 
 def test_post_sessions_coding_profile_and_startup_ordering(
